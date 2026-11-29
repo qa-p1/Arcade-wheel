@@ -81,8 +81,8 @@ See [how the Arcade apps connect](docs/user/with-other-apps.md) and [Arcade Link
 With [Arcade Tools](https://github.com/qa-p1/Arcade-tools) 1.1 or later installed, its Arcade helper puts **Add to
 Wheel** in your file manager's right-click menu for files and folders (Files, Dolphin, Caja, Nemo, Thunar and "Open
 With" on Linux, File Explorer on Windows, Finder's Quick Actions on macOS), below what the file is for, so a file or
-folder becomes a wheel slot without opening Wheel. The Arcade browser extension will offer it on links and pages when
-it ships, and **Show the Wheel** is in searchable Arcade lists. See Tools'
+folder becomes a wheel slot without opening Wheel. The Arcade browser extension offers it on links and pages
+([Add it to your browser](https://github.com/qa-p1/Arcade-tools/blob/main/docs/user/everywhere.md#adding-arcade-to-your-browser)), and **Show the Wheel** is in searchable Arcade lists. See Tools'
 [Everywhere guide](https://github.com/qa-p1/Arcade-tools/blob/main/docs/user/everywhere.md) for pinning and defaults.
 
 ## Usage

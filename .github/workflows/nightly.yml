@@ -21,7 +21,7 @@ jobs:
         run: echo "version=$(sed -nE 's/^project\(ArcadeWheel VERSION ([^ ]+).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
   nightly:
     needs: version
-    uses: qa-p1/Arcade-Link/.github/workflows/app-nightly.yml@v1.1.1
+    uses: qa-p1/Arcade-Link/.github/workflows/app-nightly.yml@v1.1.2
     with:
       app: arcade.wheel
       version: ${{ needs.version.outputs.version }}

@@ -13,6 +13,15 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#elif defined(Q_OS_WIN)
+#include <QDateTime>
+#include <QCoreApplication>
+#include <windows.h>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <iterator>
 #endif
 
 namespace CrashReport {
@@ -90,6 +99,92 @@ void install(const QString &folder, const QString &version)
     action.sa_flags = SA_ONSTACK | SA_RESETHAND;
     sigemptyset(&action.sa_mask);
     for (const int s : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL}) sigaction(s, &action, nullptr);
+}
+#elif defined(Q_OS_WIN)
+namespace {
+wchar_t reportPath[4096];
+char header[256];
+
+void writeText(HANDLE file, const char *text)
+{
+    DWORD written = 0;
+    WriteFile(file, text, static_cast<DWORD>(strlen(text)), &written, nullptr);
+}
+
+// "module.dll+0x1234": enough to find the code without symbols on this computer.
+void writeFrame(HANDLE file, const void *address)
+{
+    char line[640];
+    HMODULE module = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           static_cast<LPCWSTR>(address), &module) &&
+        module) {
+        wchar_t path[MAX_PATH] = {};
+        const DWORD length = GetModuleFileNameW(module, path, MAX_PATH);
+        const wchar_t *name = path;
+        for (DWORD i = 0; i < length; ++i)
+            if (path[i] == L'\\' || path[i] == L'/') name = path + i + 1;
+        snprintf(line, sizeof line, "  %ls+0x%llx\n", name,
+                 static_cast<unsigned long long>(static_cast<const char *>(address) - reinterpret_cast<const char *>(module)));
+    } else {
+        snprintf(line, sizeof line, "  %p\n", address);
+    }
+    writeText(file, line);
+}
+
+void writeReport(const char *what, const void *address)
+{
+    for (wchar_t *p = reportPath + 3; *p; ++p) {
+        if (*p != L'\\') continue;
+        *p = L'\0';
+        CreateDirectoryW(reportPath, nullptr);
+        *p = L'\\';
+    }
+    const HANDLE file = CreateFileW(reportPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    writeText(file, header);
+    writeText(file, what);
+    if (address) {
+        writeText(file, "at:\n");
+        writeFrame(file, address);
+    }
+    writeText(file, "backtrace:\n");
+    void *frames[62];
+    const USHORT count = CaptureStackBackTrace(0, 62, frames, nullptr);
+    for (USHORT i = 0; i < count; ++i) writeFrame(file, frames[i]);
+    CloseHandle(file);
+}
+
+LONG WINAPI onUnhandledException(EXCEPTION_POINTERS *info)
+{
+    const EXCEPTION_RECORD *record = info ? info->ExceptionRecord : nullptr;
+    char what[64];
+    snprintf(what, sizeof what, "exception: 0x%08lx\n", record ? record->ExceptionCode : 0ul);
+    writeReport(what, record ? record->ExceptionAddress : nullptr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void onAbort(int)
+{
+    writeReport("signal: abort\n", nullptr);
+    signal(SIGABRT, SIG_DFL);
+    raise(SIGABRT);
+}
+} // namespace
+
+void install(const QString &folder, const QString &version)
+{
+    prune(folder, KeptReports - 1);
+    const QString path = QDir::toNativeSeparators(QStringLiteral("%1/crash-%2-%3.txt")
+                                                      .arg(folder)
+                                                      .arg(QDateTime::currentSecsSinceEpoch())
+                                                      .arg(QCoreApplication::applicationPid()));
+    const int length = path.left(static_cast<int>(std::size(reportPath)) - 1).toWCharArray(reportPath);
+    reportPath[length] = L'\0';
+    const QByteArray head = "Arcade Wheel " + version.toUtf8() + " crash report (stays on this computer)\n";
+    strncpy_s(header, sizeof(header), head.constData(), _TRUNCATE);
+    SetUnhandledExceptionFilter(onUnhandledException);
+    signal(SIGABRT, onAbort);
 }
 #else
 void install(const QString &, const QString &) {}

@@ -6,6 +6,9 @@
 #include <QTemporaryDir>
 #include <QtTest>
 #include <csignal>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 class CrashReportTest final : public QObject {
     Q_OBJECT
@@ -31,7 +34,7 @@ private slots:
         QVERIFY(!left.contains("crash-1000-1.txt"));
         QVERIFY(QFileInfo::exists(dir.filePath("notes.txt")));
     }
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     void aFatalSignalWritesAReportAndStillDies()
     {
         // Re-run this executable as the child that crashes itself.
@@ -49,7 +52,11 @@ private slots:
         QVERIFY(report.open(QIODevice::ReadOnly));
         const QByteArray text = report.readAll();
         QVERIFY(text.contains("Arcade Wheel 9.9.9"));
+#ifdef Q_OS_WIN
+        QVERIFY(text.contains("exception: 0xc0000005"));
+#else
         QVERIFY(text.contains("signal: 11"));
+#endif
         QVERIFY(text.contains("backtrace:"));
     }
 #endif
@@ -57,10 +64,16 @@ private slots:
 
 int main(int argc, char **argv)
 {
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
     if (qEnvironmentVariableIsSet("WHEEL_CRASH_CHILD")) {
         CrashReport::install(qEnvironmentVariable("WHEEL_CRASH_DIR") + "/nested/crashes", "9.9.9");
+#ifdef Q_OS_WIN
+        // No Windows error dialog in CI; an access violation like a real one.
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+        RaiseException(EXCEPTION_ACCESS_VIOLATION, 0, 0, nullptr);
+#else
         raise(SIGSEGV);
+#endif
         return 0;
     }
 #endif

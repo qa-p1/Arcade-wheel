@@ -81,6 +81,101 @@ def resident_round_trip(executable, environment, root, login_shortcut=None):
                 process.wait(timeout=5)
 
 
+def windows_crash_events():
+    """Recent Windows Error Reporting entries for Wheel: the faulting module, offset and exception code."""
+    script = ("Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1001,1002} -MaxEvents 40 "
+              "-ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'arcade-wheel' } | "
+              "Select-Object -First 3 | Format-List TimeCreated, Id, Message | Out-String -Width 200")
+    result = subprocess.run(["powershell.exe", "-NoProfile", "-Command", script], capture_output=True,
+                            text=True, encoding="utf-8", errors="replace", timeout=60)
+    return result.stdout.strip() or "(no Windows error report for arcade-wheel)"
+
+
+def click_settings_open_wheel():
+    """Clicks Settings' "Open wheel" button (top right of the page, 84 x 65 px in from the client corner)."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.FindWindowW.restype = wintypes.HWND
+    window = None
+    for _ in range(50):
+        window = user32.FindWindowW(None, "Settings \u2014 Arcade Wheel")
+        if window:
+            break
+        time.sleep(0.1)
+    assert window, "Settings window not found"
+    user32.SetForegroundWindow(window)
+    time.sleep(0.5)
+    rect = wintypes.RECT()
+    user32.GetClientRect(window, ctypes.byref(rect))
+    corner = wintypes.POINT(rect.right, 0)
+    user32.ClientToScreen(window, ctypes.byref(corner))
+    scale = user32.GetDpiForWindow(window) / 96 if hasattr(user32, "GetDpiForWindow") else 1
+    user32.SetCursorPos(int(corner.x - 84 * scale), int(corner.y + 65 * scale))
+    time.sleep(0.2)
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
+    user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+    time.sleep(0.05)
+    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+
+
+def real_windows(executable, root):
+    """The wheel drawn on the real desktop (not offscreen), opened with Settings open and over another app."""
+    environment = {key: value for key, value in os.environ.items()
+                   if key not in ("QT_QPA_PLATFORM", "QT_QUICK_BACKEND")}
+    environment["ARCADE_WHEEL_DISABLE_GLOBAL_SHORTCUT"] = "1"
+    log_path = root / "real-windows.log"
+    other = None
+    with log_path.open("wb") as log:
+        process = subprocess.Popen([str(executable), "--background"], env=environment, stdout=log, stderr=log)
+
+        def alive(step):
+            time.sleep(2)
+            if process.poll() is not None:
+                log.flush()
+                raise AssertionError(
+                    f"Wheel exited ({process.returncode:#x}) after: {step}\n"
+                    + log_path.read_text(encoding="utf-8", errors="replace") + "\n" + windows_crash_events())
+
+        try:
+            deadline = time.monotonic() + 15
+            while True:
+                result = run(executable, environment, "--status", check=False)
+                if result.returncode == 0 and json.loads(result.stdout).get("running"):
+                    break
+                assert process.poll() is None, "Wheel exited before becoming ready"
+                assert time.monotonic() < deadline, "Wheel did not become ready"
+            run(executable, environment, "--show")
+            alive("the wheel opened with no other window")
+            run(executable, environment, "--hide")
+            run(executable, environment, "--settings")
+            alive("Settings opened")
+            run(executable, environment, "--show")
+            alive("the wheel opened while Settings was open")
+            run(executable, environment, "--hide")
+            alive("the wheel closed while Settings was open")
+            click_settings_open_wheel()
+            alive("Settings' Open wheel button was clicked")
+            run(executable, environment, "--hide")
+            alive("the wheel opened from Settings closed")
+            other = subprocess.Popen(["notepad.exe"])
+            time.sleep(2)
+            run(executable, environment, "--show")
+            alive("the wheel opened over another app's window")
+            run(executable, environment, "--toggle")
+            alive("the wheel toggled closed")
+        finally:
+            if other:
+                other.kill()
+            run(executable, environment, "--quit", check=False)
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+    print("Installed Windows copy: the wheel opened on the real desktop, with Settings and another window open")
+
+
 def windows(executable):
     executable = executable.resolve(strict=True)
     arcade_root = Path(os.environ.get("ARCADE_HOME") or Path(os.environ["LOCALAPPDATA"]) / "Arcade")
@@ -97,6 +192,7 @@ def windows(executable):
     assert startup.is_file()
     with tempfile.TemporaryDirectory(prefix="wheel-installed-", dir=os.environ["RUNNER_TEMP"]) as directory:
         resident_round_trip(executable, environment, Path(directory), startup)
+        real_windows(executable, Path(directory))
         repaired = json_command(executable, environment, "--repair")
         assert Path(repaired["path"]) == executable and Path(repaired["integration"]["cli"]).is_file()
     assert (arcade_root / "apps/arcade.wheel.json").is_file(), "Resident did not write its Link manifest"

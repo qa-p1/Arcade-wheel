@@ -182,7 +182,7 @@ void install(const QString &folder, const QString &version)
     const int length = path.left(static_cast<int>(std::size(reportPath)) - 1).toWCharArray(reportPath);
     reportPath[length] = L'\0';
     const QByteArray head = "Arcade Wheel " + version.toUtf8() + " crash report (stays on this computer)\n";
-    strncpy(header, head.constData(), sizeof(header) - 1);
+    strncpy_s(header, sizeof(header), head.constData(), _TRUNCATE);
     SetUnhandledExceptionFilter(onUnhandledException);
     signal(SIGABRT, onAbort);
 }

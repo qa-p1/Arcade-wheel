@@ -11,6 +11,8 @@
   <a href="https://github.com/qa-p1/Arcade-wheel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/qa-p1/Arcade-wheel/ci.yml?branch=main&label=CI" alt="CI status"></a>
 </p>
 
+> **A note from the owner:** I build and use these apps on Linux, mostly on Hyprland, and that's where they work perfectly. They're published for Windows and macOS too, but I barely test those. If something doesn't work on your OS, contributions are welcome.
+
 ---
 
 Arcade Wheel is a small background launcher that works like a game weapon wheel. Hold a global shortcut and a wheel of actions appears. Move the pointer toward one and release the key to run it. Release in the center and the wheel closes without doing anything. Scroll while holding to switch decks. Click, double-click, triple-click, or long-press the center to run whole groups of apps at once.

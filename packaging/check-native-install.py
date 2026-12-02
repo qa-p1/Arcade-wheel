@@ -91,6 +91,34 @@ def windows_crash_events():
     return result.stdout.strip() or "(no Windows error report for arcade-wheel)"
 
 
+def click_settings_open_wheel():
+    """Clicks Settings' "Open wheel" button (top right of the page, 84 x 65 px in from the client corner)."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.FindWindowW.restype = wintypes.HWND
+    window = None
+    for _ in range(50):
+        window = user32.FindWindowW(None, "Settings \u2014 Arcade Wheel")
+        if window:
+            break
+        time.sleep(0.1)
+    assert window, "Settings window not found"
+    user32.SetForegroundWindow(window)
+    time.sleep(0.5)
+    rect = wintypes.RECT()
+    user32.GetClientRect(window, ctypes.byref(rect))
+    corner = wintypes.POINT(rect.right, 0)
+    user32.ClientToScreen(window, ctypes.byref(corner))
+    scale = user32.GetDpiForWindow(window) / 96 if hasattr(user32, "GetDpiForWindow") else 1
+    user32.SetCursorPos(int(corner.x - 84 * scale), int(corner.y + 65 * scale))
+    time.sleep(0.2)
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
+    user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+    time.sleep(0.05)
+    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+
+
 def real_windows(executable, root):
     """The wheel drawn on the real desktop (not offscreen), opened with Settings open and over another app."""
     environment = {key: value for key, value in os.environ.items()
@@ -126,6 +154,10 @@ def real_windows(executable, root):
             alive("the wheel opened while Settings was open")
             run(executable, environment, "--hide")
             alive("the wheel closed while Settings was open")
+            click_settings_open_wheel()
+            alive("Settings' Open wheel button was clicked")
+            run(executable, environment, "--hide")
+            alive("the wheel opened from Settings closed")
             other = subprocess.Popen(["notepad.exe"])
             time.sleep(2)
             run(executable, environment, "--show")

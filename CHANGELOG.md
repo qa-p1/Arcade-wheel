@@ -5,7 +5,16 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-02
+
+### Added
+- **Crash reports on Windows.** A crash now leaves a report in Wheel's data folder (`crashes\`), as it already did on
+  Linux: the error, the module and offset it happened in, and the call stack. It stays on your computer.
+
 ### Changed
+- Windows CI starts the installed Wheel on the real desktop and opens the wheel alone, with Settings open, from
+  Settings' Open wheel button and over another app's window.
+- README: a note from the owner (made on Linux, mostly Hyprland; contributions for other systems welcome).
 - CI: install-qt-action 4.5.0, upload-artifact 7.0.2 (the release workflow moves from 4) and download-artifact 8.0.2,
   each pinned to its commit.
 

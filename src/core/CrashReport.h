@@ -2,9 +2,10 @@
 
 #include <QString>
 
-// RT-4: a fatal signal writes a local report under <data>/crashes/ (newest 20
+// RT-4: a crash writes a local report under <data>/crashes/ (newest 20
 // kept) and then dies the way it would have. Nothing is sent anywhere. Linux
-// only; elsewhere install() does nothing.
+// (fatal signals) and Windows (unhandled exceptions, abort); elsewhere
+// install() does nothing.
 namespace CrashReport {
 
 constexpr int KeptReports = 20;

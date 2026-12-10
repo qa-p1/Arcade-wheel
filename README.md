@@ -126,7 +126,7 @@ When Arcade Wheel is already running, each command is sent to the running instan
 | `--hide` / `--cancel` | Close the wheel without running anything |
 | `--toggle` | Open the wheel in click mode, or close it when it is open |
 | `--press` / `--release` | Simulate the trigger (`--release` **does** run the selected action) |
-| `--status` | Print one line of JSON: `running`, `version` and the Link state. Exits 1 when Wheel is not running |
+| `--status` | Print one line of JSON: `running`, `version` and the Link state. Exits 3 when Wheel is not running |
 | `--restart` / `--quit` | Restart or quit the running instance |
 | `--menu` | Print app-specific tray items as JSON |
 | `--settings-export FILE` | Export portable settings without credentials or device identity |

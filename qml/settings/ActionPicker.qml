@@ -37,7 +37,11 @@ T.Popup {
     ]
     property var arcadePayload: ({})
     readonly property var visibleTypes: types.filter(function(type) {
-        return type.id !== "arcade" || picker.controller.arcadeActions.length > 0 || picker.selectedType === "arcade"
+        if (type.id === "arcade")
+            return picker.controller.arcadeActions.length > 0 || picker.selectedType === "arcade"
+        if (type.id === "desktop")
+            return picker.controller.desktopActionsSupported || picker.selectedType === "desktop"
+        return true
     })
     function sameArcade(row) {
         return row.app === arcadePayload.app && row.id === arcadePayload.action

@@ -34,6 +34,10 @@ public:
                 {"org.example.with-a-really-long-identifier-that-should-elide.desktop",
                  "An application with a deliberately long display name",
                  {},
+                 {}},
+                {"win-startmenu:C:/Users/example/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Arcade Tools/Arcade Shelf.lnk",
+                 "Arcade Shelf",
+                 {},
                  {}}};
     }
     bool launchApplication(const QString &, bool, QString *) override { return true; }

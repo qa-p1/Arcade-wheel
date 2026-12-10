@@ -309,189 +309,195 @@ Rectangle {
             headActions: [
                 Button { objectName: "openWheelButton"; text: "Open wheel"; variant: "primary"; onClicked: root.controller.showWheel() }
             ]
-            Row {
-                id: deckRow
-                width: parent.width
-                spacing: Theme.space8
-                ComboBox {
-                    objectName: "deckPicker"
-                    width: Math.min(240, deckRow.width * 0.4)
-                    model: root.controller.config.decks.map(d => d.name)
-                    currentIndex: root.controller.currentDeckIndex
-                    onActivated: i => root.controller.selectDeck(i)
-                }
-                Button { text: "New deck"; iconName: "plus"; onClicked: root.controller.createDeck() }
-                Item { width: Math.max(0, deckRow.width - x - deckMeta.width - deckOptions.width - Theme.space8 * 2); height: 1 }
-                Label {
-                    id: deckMeta
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.activeActions.length === 1 ? "1 action" : root.activeActions.length + " actions"
-                    kind: "small"; color: Theme.muted
-                }
-                Button {
-                    id: deckOptions
-                    objectName: "deckOptions"
-                    text: "Deck options"; iconName: "more"
-                    onClicked: deckMenu.popup(deckOptions, 0, deckOptions.height + Theme.space4)
-                    Menu {
-                        id: deckMenu
-                        MenuItem { text: "Duplicate deck"; iconName: "copy"; onTriggered: root.controller.duplicateDeck(root.activeDeck.id) }
-                        MenuItem { text: "Move earlier"; enabled: root.controller.currentDeckIndex > 0; onTriggered: root.controller.moveDeck(root.controller.currentDeckIndex, root.controller.currentDeckIndex - 1) }
-                        MenuItem { text: "Move later"; enabled: root.controller.currentDeckIndex < root.controller.deckCount - 1; onTriggered: root.controller.moveDeck(root.controller.currentDeckIndex, root.controller.currentDeckIndex + 1) }
-                        MenuSeparator {}
-                        MenuItem { text: "Delete deck"; iconName: "trash"; danger: true; enabled: root.controller.deckCount > 1; onTriggered: deleteDeckDialog.open() }
-                    }
-                }
-            }
-            Flow {
+            // Keep deck controls and the editor pair compact so the default
+            // 1080x720 window fits the entire Deck card and shortcut chip.
+            Column {
                 width: parent.width
                 spacing: Theme.space16
-                // The live preview: click a position to edit it, scroll to change decks.
-                Rectangle {
-                    id: previewPane
-                    objectName: "previewPane"
-                    width: wheelPage.stacked ? parent.width : parent.width - actionsPanel.width - Theme.space16
-                    height: wheelPage.stacked ? 400 : Math.max(420, actionsPanel.height)
-                    radius: Theme.radiusLg
-                    color: Theme.sunken
-                    border.color: Theme.line
-                    clip: true
+                Row {
+                    id: deckRow
+                    width: parent.width
+                    spacing: Theme.space8
+                    ComboBox {
+                        objectName: "deckPicker"
+                        width: Math.min(240, deckRow.width * 0.4)
+                        model: root.controller.config.decks.map(d => d.name)
+                        currentIndex: root.controller.currentDeckIndex
+                        onActivated: i => root.controller.selectDeck(i)
+                    }
+                    Button { text: "New deck"; iconName: "plus"; onClicked: root.controller.createDeck() }
+                    Item { width: Math.max(0, deckRow.width - x - deckMeta.width - deckOptions.width - Theme.space8 * 2); height: 1 }
                     Label {
-                        x: Theme.space16; y: Theme.space16
-                        text: "Live preview"; kind: "caption"; color: Theme.muted
+                        id: deckMeta
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.activeActions.length === 1 ? "1 action" : root.activeActions.length + " actions"
+                        kind: "small"; color: Theme.muted
                     }
                     Button {
-                        anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Theme.space10
-                        text: "Replay"; iconName: "play"; variant: "ghost"; small: true
-                        onClicked: previewWheel.replayEntrance()
-                    }
-                    Item {
-                        id: previewArea
-                        anchors.fill: parent; anchors.topMargin: 52; anchors.bottomMargin: 60
-                        WheelView {
-                            id: previewWheel
-                            anchors.centerIn: parent
-                            deck: root.activeDeck; deckIndex: root.controller.currentDeckIndex; deckCount: root.controller.deckCount
-                            iconGeneration: root.controller.iconGeneration
-                            selectedIndex: root.selectedSlot; appearance: root.controller.config.appearance
-                            reduceMotion: !!root.controller.config.appearance.reduceMotion; interactive: true
-                            scale: Math.max(0.1, Math.min(1.12, (previewArea.width - 22) / (width * appearanceScale), (previewArea.height - 12) / (height * appearanceScale)))
-                            onSlotClicked: i => root.selectedSlot = i
-                            onScrollDeck: d => root.scrollPreviewDeck(d)
-                        }
-                    }
-                    Column {
-                        anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.space16
-                        anchors.left: parent.left; anchors.right: parent.right; anchors.margins: Theme.space12
-                        spacing: Theme.space6
-                        KeyCombo {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            small: true
-                            keys: root.controller.shortcutForKit(root.controller.config.trigger.shortcut).split("+")
-                        }
-                        Label {
-                            width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
-                            text: "Hold, move, release · Click a position to edit · Scroll to change decks"
-                            kind: "caption"; color: Theme.muted
+                        id: deckOptions
+                        objectName: "deckOptions"
+                        text: "Deck options"; iconName: "more"
+                        onClicked: deckMenu.popup(deckOptions, 0, deckOptions.height + Theme.space4)
+                        Menu {
+                            id: deckMenu
+                            MenuItem { text: "Duplicate deck"; iconName: "copy"; onTriggered: root.controller.duplicateDeck(root.activeDeck.id) }
+                            MenuItem { text: "Move earlier"; enabled: root.controller.currentDeckIndex > 0; onTriggered: root.controller.moveDeck(root.controller.currentDeckIndex, root.controller.currentDeckIndex - 1) }
+                            MenuItem { text: "Move later"; enabled: root.controller.currentDeckIndex < root.controller.deckCount - 1; onTriggered: root.controller.moveDeck(root.controller.currentDeckIndex, root.controller.currentDeckIndex + 1) }
+                            MenuSeparator {}
+                            MenuItem { text: "Delete deck"; iconName: "trash"; danger: true; enabled: root.controller.deckCount > 1; onTriggered: deleteDeckDialog.open() }
                         }
                     }
                 }
-                Surface {
-                    id: actionsPanel
-                    objectName: "actionsPanel"
-                    // An in-page panel, not an overlay: no pop shadow.
-                    shadow: false
-                    width: wheelPage.stacked ? parent.width : 300
-                    height: panelContent.implicitHeight + Theme.space16 * 2
-                    radius: Theme.radiusLg
-                    Column {
-                        id: panelContent
-                        x: Theme.space16; y: Theme.space16
-                        width: parent.width - Theme.space16 * 2
-                        spacing: Theme.space12
-                        Column {
-                            width: parent.width
-                            spacing: Theme.space2
-                            Label { text: "Actions"; kind: "heading" }
-                            Label { text: "Clockwise, starting at the top"; kind: "caption"; color: Theme.muted }
+                Flow {
+                    width: parent.width
+                    spacing: Theme.space16
+                    // The live preview: click a position to edit it, scroll to change decks.
+                    Rectangle {
+                        id: previewPane
+                        objectName: "previewPane"
+                        width: wheelPage.stacked ? parent.width : parent.width - actionsPanel.width - Theme.space16
+                        height: wheelPage.stacked ? 400 : Math.max(420, actionsPanel.height)
+                        radius: Theme.radiusLg
+                        color: Theme.sunken
+                        border.color: Theme.line
+                        clip: true
+                        Label {
+                            x: Theme.space16; y: Theme.space16
+                            text: "Live preview"; kind: "caption"; color: Theme.muted
                         }
-                        Column {
-                            width: parent.width
-                            Repeater {
-                                model: root.activeActions
-                                delegate: ListRow {
-                                    id: slotRow
-                                    required property var modelData
-                                    required property int index
-                                    readonly property string unavailable: root.controller.actionUnavailableReason(modelData)
-                                    width: parent.width
-                                    minimumHeight: Theme.rowDialog
-                                    clickable: true
-                                    title: modelData.type === "none" ? "Choose action" : (modelData.name || "Choose action")
-                                    subtitle: unavailable || ({ application: "Application", command: "Command", url: "Website", file: "File or folder", system: "System", media: "Media", desktop: "Desktop", arcade: "Arcade app", plugin: "Provider", none: "Empty" })[modelData.type] || modelData.type
-                                    meta: String(index + 1)
-                                    leading: Component {
-                                        Image {
-                                            width: Theme.tileSm; height: Theme.tileSm
-                                            sourceSize: Qt.size(64, 64)
-                                            fillMode: Image.PreserveAspectFit
-                                            source: "image://icons/" + encodeURIComponent(slotRow.modelData.icon || "applications-other") + "?v=" + root.controller.iconGeneration
-                                        }
-                                    }
-                                    Rectangle {
-                                        visible: root.selectedSlot === slotRow.index
-                                        width: Theme.selectionBar; height: Theme.space16; radius: 1
-                                        color: Theme.accent
-                                    }
-                                    onClicked: root.selectedSlot = index
-                                    TapHandler { acceptedButtons: Qt.LeftButton; onDoubleTapped: actionPicker.editAction(root.activeDeck.id, slotRow.index, slotRow.modelData) }
-                                }
-                            }
-                        }
-                        Row {
-                            width: parent.width
-                            spacing: Theme.space6
-                            Button {
-                                objectName: "editActionButton"
-                                width: parent.width - moveUp.width - moveDown.width - Theme.space6 * 2
-                                text: "Edit action"; variant: "primary"
-                                enabled: root.selectedSlot >= 0
-                                onClicked: actionPicker.editAction(root.activeDeck.id, root.selectedSlot, root.activeAction)
-                            }
-                            Button {
-                                id: moveUp
-                                iconName: "chevronDown"; rotation: 180; tooltip: "Move earlier"
-                                enabled: root.selectedSlot > 0
-                                onClicked: { const n = root.selectedSlot - 1; root.controller.moveAction(root.activeDeck.id, root.selectedSlot, n); root.selectedSlot = n; }
-                            }
-                            Button {
-                                id: moveDown
-                                iconName: "chevronDown"; tooltip: "Move later"
-                                enabled: root.selectedSlot >= 0 && root.selectedSlot < root.activeActions.length - 1
-                                onClicked: { const n = root.selectedSlot + 1; root.controller.moveAction(root.activeDeck.id, root.selectedSlot, n); root.selectedSlot = n; }
-                            }
-                        }
-                        Divider { width: parent.width }
-                        Label { text: "Deck"; kind: "caption"; color: Theme.muted }
-                        TextField {
-                            objectName: "deckName"
-                            width: parent.width
-                            text: root.activeDeck.name || ""
-                            placeholderText: "Deck name"
-                            onEditingFinished: root.controller.setDeckName(root.activeDeck.id, text)
+                        Button {
+                            anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Theme.space10
+                            text: "Replay"; iconName: "play"; variant: "ghost"; small: true
+                            onClicked: previewWheel.replayEntrance()
                         }
                         Item {
-                            width: parent.width
-                            height: positions.height
-                            Label { anchors.verticalCenter: parent.verticalCenter; text: "Positions"; kind: "small" }
-                            ComboBox {
-                                id: positions
-                                objectName: "positionsPicker"
-                                anchors.right: parent.right
-                                width: 96
-                                model: ["4", "5", "6", "7", "8"]
-                                currentIndex: root.activeActions.length - 4
-                                onActivated: i => root.controller.resizeDeck(root.activeDeck.id, i + 4)
+                            id: previewArea
+                            anchors.fill: parent; anchors.topMargin: 44; anchors.bottomMargin: 64
+                            WheelView {
+                                id: previewWheel
+                                anchors.centerIn: parent
+                                deck: root.activeDeck; deckIndex: root.controller.currentDeckIndex; deckCount: root.controller.deckCount
+                                iconGeneration: root.controller.iconGeneration
+                                selectedIndex: root.selectedSlot; appearance: root.controller.config.appearance
+                                reduceMotion: !!root.controller.config.appearance.reduceMotion; interactive: true
+                                scale: Math.max(0.1, Math.min(1.12, (previewArea.width - 22) / (width * appearanceScale), (previewArea.height - 12) / (height * appearanceScale)))
+                                onSlotClicked: i => root.selectedSlot = i
+                                onScrollDeck: d => root.scrollPreviewDeck(d)
+                            }
+                        }
+                        Column {
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.space12
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.margins: Theme.space12
+                            spacing: Theme.space6
+                            KeyCombo {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                small: true
+                                keys: root.controller.shortcutForKit(root.controller.config.trigger.shortcut).split("+")
+                            }
+                            Label {
+                                width: parent.width; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                                text: "Hold, move, release · Click a position to edit · Scroll to change decks"
+                                kind: "caption"; color: Theme.muted
+                            }
+                        }
+                    }
+                    Surface {
+                        id: actionsPanel
+                        objectName: "actionsPanel"
+                        // An in-page panel, not an overlay: no pop shadow.
+                        shadow: false
+                        width: wheelPage.stacked ? parent.width : 300
+                        height: panelContent.implicitHeight + Theme.space14 * 2
+                        radius: Theme.radiusLg
+                        Column {
+                            id: panelContent
+                            x: Theme.space16; y: Theme.space14
+                            width: parent.width - Theme.space16 * 2
+                            spacing: Theme.space8
+                            Column {
+                                width: parent.width
+                                spacing: Theme.space2
+                                Label { text: "Actions"; kind: "heading" }
+                                Label { text: "Clockwise, starting at the top"; kind: "caption"; color: Theme.muted }
+                            }
+                            Column {
+                                width: parent.width
+                                Repeater {
+                                    model: root.activeActions
+                                    delegate: ListRow {
+                                        id: slotRow
+                                        required property var modelData
+                                        required property int index
+                                        readonly property string unavailable: root.controller.actionUnavailableReason(modelData)
+                                        width: parent.width
+                                        minimumHeight: Theme.rowDialog
+                                        clickable: true
+                                        title: modelData.type === "none" ? "Choose action" : (modelData.name || "Choose action")
+                                        subtitle: unavailable || ({ application: "Application", command: "Command", url: "Website", file: "File or folder", system: "System", media: "Media", desktop: "Desktop", arcade: "Arcade app", plugin: "Provider", none: "Empty" })[modelData.type] || modelData.type
+                                        meta: String(index + 1)
+                                        leading: Component {
+                                            Image {
+                                                width: Theme.tileSm; height: Theme.tileSm
+                                                sourceSize: Qt.size(64, 64)
+                                                fillMode: Image.PreserveAspectFit
+                                                source: "image://icons/" + encodeURIComponent(slotRow.modelData.icon || "applications-other") + "?v=" + root.controller.iconGeneration
+                                            }
+                                        }
+                                        Rectangle {
+                                            visible: root.selectedSlot === slotRow.index
+                                            width: Theme.selectionBar; height: Theme.space16; radius: 1
+                                            color: Theme.accent
+                                        }
+                                        onClicked: root.selectedSlot = index
+                                        TapHandler { acceptedButtons: Qt.LeftButton; onDoubleTapped: actionPicker.editAction(root.activeDeck.id, slotRow.index, slotRow.modelData) }
+                                    }
+                                }
+                            }
+                            Row {
+                                width: parent.width
+                                spacing: Theme.space6
+                                Button {
+                                    objectName: "editActionButton"
+                                    width: parent.width - moveUp.width - moveDown.width - Theme.space6 * 2
+                                    text: "Edit action"; variant: "primary"
+                                    enabled: root.selectedSlot >= 0
+                                    onClicked: actionPicker.editAction(root.activeDeck.id, root.selectedSlot, root.activeAction)
+                                }
+                                Button {
+                                    id: moveUp
+                                    iconName: "chevronDown"; rotation: 180; tooltip: "Move earlier"
+                                    enabled: root.selectedSlot > 0
+                                    onClicked: { const n = root.selectedSlot - 1; root.controller.moveAction(root.activeDeck.id, root.selectedSlot, n); root.selectedSlot = n; }
+                                }
+                                Button {
+                                    id: moveDown
+                                    iconName: "chevronDown"; tooltip: "Move later"
+                                    enabled: root.selectedSlot >= 0 && root.selectedSlot < root.activeActions.length - 1
+                                    onClicked: { const n = root.selectedSlot + 1; root.controller.moveAction(root.activeDeck.id, root.selectedSlot, n); root.selectedSlot = n; }
+                                }
+                            }
+                            Divider { width: parent.width }
+                            Label { text: "Deck"; kind: "caption"; color: Theme.muted }
+                            TextField {
+                                objectName: "deckName"
+                                width: parent.width
+                                text: root.activeDeck.name || ""
+                                placeholderText: "Deck name"
+                                onEditingFinished: root.controller.setDeckName(root.activeDeck.id, text)
+                            }
+                            Item {
+                                width: parent.width
+                                height: positions.height
+                                Label { anchors.verticalCenter: parent.verticalCenter; text: "Positions"; kind: "small" }
+                                ComboBox {
+                                    id: positions
+                                    objectName: "positionsPicker"
+                                    anchors.right: parent.right
+                                    width: 96
+                                    model: ["4", "5", "6", "7", "8"]
+                                    currentIndex: root.activeActions.length - 4
+                                    onActivated: i => root.controller.resizeDeck(root.activeDeck.id, i + 4)
+                                }
                             }
                         }
                     }
@@ -621,6 +627,22 @@ Rectangle {
         Page {
             id: appsPage
             property string query: ""
+            function displayAppId(id) {
+                if (!id) return ""
+                if (id.indexOf("win-startmenu:") === 0) {
+                    let path = id.substring("win-startmenu:".length).replace(/\\/g, "/")
+                    const marker = "/start menu/programs/"
+                    const idx = path.toLowerCase().indexOf(marker)
+                    if (idx >= 0) path = path.substring(idx + marker.length)
+                    else {
+                        const slash = path.lastIndexOf("/")
+                        if (slash >= 0) path = path.substring(slash + 1)
+                    }
+                    if (path.toLowerCase().endsWith(".lnk")) path = path.substring(0, path.length - 4)
+                    return path.replace(/\//g, " \\ ")
+                }
+                return id
+            }
             readonly property var rows: root.controller.applications.filter(app =>
                 app.name.toLowerCase().indexOf(appsPage.query.toLowerCase()) >= 0)
             headActions: [
@@ -646,7 +668,7 @@ Rectangle {
                         width: parent.width
                         minimumHeight: Theme.rowDialog
                         title: modelData.name
-                        meta: modelData.id
+                        subtitle: appsPage.displayAppId(modelData.id)
                         leading: Component {
                             Image {
                                 width: Theme.tileSm; height: Theme.tileSm

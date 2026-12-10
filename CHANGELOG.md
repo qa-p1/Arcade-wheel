@@ -5,6 +5,16 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-11
+
+### Fixed
+- **Windows UI-thread freezes under rapid open/close, Settings open, or Link peer churn.** `ArcadeLinkProvider` now caches tools, indexes manifests by app ID, and coalesces discovery broadcasts; `WindowsBackend::prepareOverlay()` no longer reapplies window flags on every open; and worker event loops exclude user input and socket notifiers.
+- **Missing Windows application and built-in action icons.** `SHGetFileInfoW` now receives native backslash paths with COM initialized, existing application slots pick up extracted icons automatically, and built-in non-app actions render monochrome vector glyphs on Windows instead of generic fallbacks.
+- **Escape key and trigger handling on Windows.** Pressing `Escape` while the wheel is open now dismisses it; releasing a modifier before the main trigger key ends the hold cleanly; trigger state is atomic across the keyboard hook; and only Wheel's own synthesized chords are ignored so remappers and accessibility tools work.
+- **Prompt shutdown and heap release on Windows.** `--quit` cancels in-flight Link discovery/pipeline queries and closes the endpoint immediately, and closing Settings trims the Windows process heap and working set.
+- **Dangling peer reference in `ArcadeLinkProvider`.** Peer disconnect and write handlers no longer hold a reference into the peer map across removals.
+- **Windows Settings and platform integration.** Installed applications format `win-startmenu:` IDs cleanly without overflowing, Linux Hyprland-only Desktop actions are hidden on Windows, `Your wheel` fits within the default 1080×720 window, Windows paths use native backslashes, `openLicences()` finds the installed `LICENSE` file, the tray icon adapts to the Windows light/dark taskbar theme, and `README.md` documents `--status` exiting `3` when stopped.
+
 ## [1.1.1] - 2026-12-02
 
 ### Added

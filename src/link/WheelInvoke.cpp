@@ -114,19 +114,47 @@ bool readLine(QLocalSocket &socket, QByteArray &buffer, QJsonObject *message, Er
     }
 }
 
-bool connectPeer(QLocalSocket &socket, const Locations &locations, const QString &app, Error *error)
+bool connectPeer(QLocalSocket &socket, const Locations &locations, const QString &app, Error *error,
+                 const std::atomic_bool *cancel = nullptr)
 {
+    if (cancel && cancel->load()) {
+        *error = Error::make("cancelled", {});
+        return false;
+    }
     Endpoint endpoint;
     if (!Endpoint::read(locations, app, &endpoint)) return false;
     socket.connectToServer(endpoint.address);
-    if (!socket.waitForConnected(HelloTimeoutMs)) return false;
-    socket.write(requestLine(1, "hello", {{"token", endpoint.token}, {"protocol", QJsonArray{1}}, {"client", QJsonObject{{"id", Ids::Wheel}, {"version", "1"}}}}));
-    socket.waitForBytesWritten(HelloTimeoutMs);
-    QByteArray buffer;
-    QJsonObject response;
     QElapsedTimer clock;
     clock.start();
-    if (!readLine(socket, buffer, &response, error, clock, HelloTimeoutMs)) return false;
+    while (socket.state() == QLocalSocket::ConnectingState) {
+        if (cancel && cancel->load()) {
+            socket.abort();
+            *error = Error::make("cancelled", {});
+            return false;
+        }
+        const int remaining = HelloTimeoutMs - int(clock.elapsed());
+        if (remaining <= 0) {
+            socket.abort();
+            return false;
+        }
+        if (socket.waitForConnected(qMin(50, remaining))) break;
+    }
+    if (socket.state() != QLocalSocket::ConnectedState) return false;
+    socket.write(requestLine(1, "hello", {{"token", endpoint.token}, {"protocol", QJsonArray{1}}, {"client", QJsonObject{{"id", Ids::Wheel}, {"version", "1"}}}}));
+    while (socket.bytesToWrite() > 0) {
+        if (cancel && cancel->load()) {
+            socket.abort();
+            *error = Error::make("cancelled", {});
+            return false;
+        }
+        const int remaining = HelloTimeoutMs - int(clock.elapsed());
+        if (remaining <= 0 || !socket.waitForBytesWritten(qMin(50, remaining))) {
+            if (socket.state() != QLocalSocket::ConnectedState || clock.elapsed() >= HelloTimeoutMs) return false;
+        }
+    }
+    QByteArray buffer;
+    QJsonObject response;
+    if (!readLine(socket, buffer, &response, error, clock, HelloTimeoutMs, cancel)) return false;
     if (response.contains("error")) {
         *error = Error::fromJson(response.value("error").toObject());
         return false;
@@ -197,7 +225,20 @@ bool oneShot(const QJsonObject &manifest, const QJsonObject &request, QJsonObjec
     QProcess process;
     process.setStandardErrorFile(QProcess::nullDevice());
     process.start(manifest.value("executable").toString(), args);
-    if (!process.waitForStarted(LaunchTimeoutMs)) {
+    QElapsedTimer startClock;
+    startClock.start();
+    while (process.state() == QProcess::Starting) {
+        if (cancel && cancel->load()) {
+            process.kill();
+            process.waitForFinished(500);
+            *error = Error::make("cancelled", {});
+            return false;
+        }
+        const int remaining = LaunchTimeoutMs - int(startClock.elapsed());
+        if (remaining <= 0) break;
+        if (process.waitForStarted(qMin(50, remaining))) break;
+    }
+    if (process.state() != QProcess::Running) {
         *error = Error::make("launch_failed", {});
         return false;
     }
@@ -210,10 +251,10 @@ bool oneShot(const QJsonObject &manifest, const QJsonObject &request, QJsonObjec
         if ((cancel && cancel->load()) || clock.elapsed() >= timeoutMs) {
             *error = Error::make(cancel && cancel->load() ? "cancelled" : "timeout", {});
             process.kill();
-            process.waitForFinished(1000);
+            process.waitForFinished(500);
             return false;
         }
-        process.waitForReadyRead(100);
+        process.waitForReadyRead(50);
         buffer += process.readAllStandardOutput();
         qsizetype nl;
         while ((nl = buffer.indexOf('\n')) >= 0) {
@@ -268,9 +309,9 @@ bool WheelInvoke::run(const Locations &locations, const QJsonObject &manifest, c
     }
     const auto app = manifest.value("id").toString();
     QLocalSocket socket;
-    if (connectPeer(socket, locations, app, error))
+    if (connectPeer(socket, locations, app, error, cancel))
         return resident(socket, request, result, error, progress, cancel, timeoutMs);
-    if (error->code == "denied" || error->code == "version_mismatch") return false;
+    if (error->code == "denied" || error->code == "version_mismatch" || error->code == "cancelled") return false;
     *error = {};
     const auto launch = manifest.value("launch").toObject();
     if (!actionFor(manifest, request).value("interactive").toBool() && launch.value("invoke").isArray())
@@ -291,9 +332,9 @@ bool WheelInvoke::run(const Locations &locations, const QJsonObject &manifest, c
         }
         QLocalSocket next;
         *error = {};
-        if (connectPeer(next, locations, app, error))
+        if (connectPeer(next, locations, app, error, cancel))
             return resident(next, request, result, error, progress, cancel, timeoutMs);
-        if (error->code == "denied" || error->code == "version_mismatch") return false;
+        if (error->code == "denied" || error->code == "version_mismatch" || error->code == "cancelled") return false;
         QThread::msleep(20); // bounded, user-initiated launch; never idle polling
     }
     *error = Error::make("launch_failed", {});

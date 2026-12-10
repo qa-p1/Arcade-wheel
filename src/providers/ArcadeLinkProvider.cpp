@@ -23,11 +23,16 @@ namespace {
 class Discovery final : public QObject {
     Q_OBJECT
 public:
-    explicit Discovery(Locations locations) : loc(std::move(locations)) {}
+    explicit Discovery(Locations locations, std::shared_ptr<std::atomic_bool> shutdownFlag)
+        : loc(std::move(locations)), shutdown(std::move(shutdownFlag)) {}
     ~Discovery() override
     {
-        for (auto &cancel : queries) cancel->store(true);
+        cancelQueries();
         for (auto *thread : queries.keys()) thread->wait();
+    }
+    void cancelQueries()
+    {
+        for (auto &cancel : queries) cancel->store(true);
     }
     void start()
     {
@@ -91,9 +96,12 @@ private:
     }
     void describe(const QString &id)
     {
-        auto &peer = peers[id];
-        peer.deadline->start(3000); // only a pending describe, never idle
-        peer.socket->write(requestLine(++peer.nextId, "describe", {}));
+        auto it = peers.find(id);
+        if (it == peers.end()) return;
+        const qint64 requestId = ++it->nextId;
+        auto *sock = it->socket;
+        it->deadline->start(3000); // only a pending describe, never idle
+        sock->write(requestLine(requestId, "describe", {}));
     }
     void attach(const QString &id, const Endpoint &ep)
     {
@@ -112,8 +120,11 @@ private:
             publish();
         });
         connect(socket, &QLocalSocket::connected, this, [this, id] {
-            auto &p = peers[id];
-            p.socket->write(requestLine(1, "hello", {{"token", p.token}, {"protocol", QJsonArray{1}}, {"client", QJsonObject{{"id", Ids::Wheel}, {"version", "1"}}}}));
+            auto it = peers.find(id);
+            if (it == peers.end()) return;
+            auto *sock = it->socket;
+            const QString token = it->token;
+            sock->write(requestLine(1, "hello", {{"token", token}, {"protocol", QJsonArray{1}}, {"client", QJsonObject{{"id", Ids::Wheel}, {"version", "1"}}}}));
         });
         connect(socket, &QLocalSocket::disconnected, this, [this, id] {
             if (!peers.contains(id)) return;
@@ -128,13 +139,16 @@ private:
             publish();
         });
         connect(socket, &QLocalSocket::readyRead, this, [this, id] {
-            if (!peers.contains(id)) return;
-            auto &p = peers[id];
-            p.buffer += p.socket->readAll();
-            qsizetype nl;
-            while ((nl = p.buffer.indexOf('\n')) >= 0) {
-                const auto line = p.buffer.left(nl + 1);
-                p.buffer.remove(0, nl + 1);
+            auto it = peers.find(id);
+            if (it == peers.end()) return;
+            it->buffer += it->socket->readAll();
+            for (;;) {
+                it = peers.find(id);
+                if (it == peers.end()) return;
+                const qsizetype nl = it->buffer.indexOf('\n');
+                if (nl < 0) break;
+                const auto line = it->buffer.left(nl + 1);
+                it->buffer.remove(0, nl + 1);
                 QJsonObject message;
                 if (classify(line, &message) == Kind::Invalid || message.contains("error")) {
                     errors.insert(id, message.contains("error") ? Error::fromJson(message.value("error").toObject()).userMessage(AppMetadata::appName(id))
@@ -151,26 +165,31 @@ private:
                         publish();
                         return;
                     }
-                    p.authed = true;
-                    p.deadline->stop();
+                    it->authed = true;
+                    it->deadline->stop();
                     errors.remove(id);
-                    p.socket->write(requestLine(2, "subscribe", {{"topics", QJsonArray{"app.changed"}}}));
+                    auto *sock = it->socket;
+                    sock->write(requestLine(2, "subscribe", {{"topics", QJsonArray{"app.changed"}}}));
+                    if (!peers.contains(id)) return;
                     describe(id);
+                    if (!peers.contains(id)) return;
                     publish();
                 } else if (result.contains("actions")) {
-                    p.actions = result.value("actions").toArray();
-                    p.described = true;
-                    p.deadline->stop();
-                    const bool force = p.pipelinesDirty;
-                    p.pipelinesDirty = false;
+                    it->actions = result.value("actions").toArray();
+                    it->described = true;
+                    it->deadline->stop();
+                    const bool force = it->pipelinesDirty;
+                    it->pipelinesDirty = false;
                     if (id == Ids::Box) refreshPipelines(force);
+                    if (!peers.contains(id)) return;
                     publish();
                 } else if (message.value("method").toString() == "app.changed") {
-                    p.pipelinesDirty = true;
+                    it->pipelinesDirty = true;
                     describe(id);
                 }
             }
-            if (p.buffer.size() > MaxLineBytes) {
+            it = peers.find(id);
+            if (it != peers.end() && it->buffer.size() > MaxLineBytes) {
                 errors.insert(id, standardMessage("internal", AppMetadata::appName(id), "response exceeds the protocol limit"));
                 remove(id);
                 publish();
@@ -180,6 +199,14 @@ private:
         socket->connectToServer(ep.address);
     }
     void publish()
+    {
+        if (publishScheduled) return;
+        publishScheduled = true;
+        QMetaObject::invokeMethod(this, [this] {
+            publishScheduled = false;
+            publishNow(); }, Qt::QueuedConnection);
+    }
+    void publishNow()
     {
         QJsonArray manifests;
         QJsonObject states;
@@ -213,7 +240,7 @@ private:
         for (auto &cancel : queries) cancel->store(true);
         pipelines = {};
         pipelinesLoaded = false;
-        if (!wanted) return;
+        if (!wanted || (shutdown && shutdown->load())) return;
         const auto cancel = std::make_shared<std::atomic_bool>(false);
         auto *thread = QThread::create([this, manifest, generation, cancel, locations = loc] {
             Error error;
@@ -261,6 +288,8 @@ private:
     QByteArray pipelineSignature;
     quint64 pipelineGeneration = 0;
     QHash<QThread *, std::shared_ptr<std::atomic_bool>> queries;
+    std::shared_ptr<std::atomic_bool> shutdown;
+    bool publishScheduled = false;
     bool enabled = true;
     QJsonArray disabled;
 };
@@ -400,23 +429,40 @@ ArcadeLinkProvider::ArcadeLinkProvider(QObject *parent, int invokeTimeoutMs)
 
 ArcadeLinkProvider::~ArcadeLinkProvider()
 {
-    for (auto &job : m_jobs) job.cancel->store(true);
+    cancelBackgroundWork();
     for (auto &job : m_jobs) job.thread->wait();
     m_discoveryThread.quit();
     m_discoveryThread.wait();
+}
+
+void ArcadeLinkProvider::cancelBackgroundWork()
+{
+    m_shutdown->store(true);
+    for (auto &job : m_jobs) job.cancel->store(true);
+    if (m_worker && m_discoveryThread.isRunning())
+        QMetaObject::invokeMethod(m_worker, [worker = static_cast<Discovery *>(m_worker)] { worker->cancelQueries(); }, Qt::QueuedConnection);
 }
 
 void ArcadeLinkProvider::startDiscovery()
 {
     if (m_started) return;
     m_started = true;
-    auto *worker = new Discovery(m_locations);
+    auto *worker = new Discovery(m_locations, m_shutdown);
     m_worker = worker;
     worker->moveToThread(&m_discoveryThread);
     connect(&m_discoveryThread, &QThread::finished, worker, &QObject::deleteLater);
     connect(&m_discoveryThread, &QThread::started, worker, [worker, link = m_link] { worker->apply(link); worker->start(); });
     connect(worker, &Discovery::snapshot, this, [this](const QJsonArray &manifests, const QJsonObject &states, const QJsonObject &errors) {
-        m_manifests = manifests;
+        if (m_manifests != manifests) {
+            m_manifests = manifests;
+            m_manifestsById.clear();
+            for (const auto &value : m_manifests) {
+                const auto obj = value.toObject();
+                const auto id = obj.value("id").toString();
+                if (!id.isEmpty()) m_manifestsById.insert(id, obj);
+            }
+            m_toolsDirty = true;
+        }
         m_states = states;
         m_errors = errors;
         emit changed();
@@ -446,6 +492,7 @@ void ArcadeLinkProvider::apply(const QJsonObject &link)
     m_link = link;
     m_enabled = link.value("enabled").toBool(true);
     m_disabledPeers = link.value("disabledPeers").toArray();
+    m_toolsDirty = true;
     for (auto &job : m_jobs)
         if (!m_enabled || m_disabledPeers.contains(job.app)) job.cancel->store(true);
     if (!m_started) startDiscovery();
@@ -492,9 +539,7 @@ void ArcadeLinkProvider::refreshClipboard()
 
 QJsonObject ArcadeLinkProvider::manifestFor(const QString &id) const
 {
-    for (const auto &value : m_manifests)
-        if (value.toObject().value("id").toString() == id) return value.toObject();
-    return {};
+    return m_manifestsById.value(id);
 }
 
 QString ArcadeLinkProvider::referenceReason(const QString &id, const QJsonObject &payload) const
@@ -553,19 +598,23 @@ QString ArcadeLinkProvider::unavailableReason(const QJsonObject &slot) const
     return standardMessage("unavailable", AppMetadata::appName(resolverApp), "the selection resolver doesn't return content for this action");
 }
 
-QStringList ArcadeLinkProvider::inputModes(const QJsonObject &action) const
+QStringList ArcadeLinkProvider::inputModes(const QJsonObject &action, const QJsonArray &lensProduces, const QJsonArray &lookProduces) const
 {
     QStringList modes;
     const auto accepts = action.value("accepts").toArray();
     if (accepts.isEmpty() || accepts.contains("*")) modes << "none";
     if (!accepts.isEmpty()) modes << "clipboard";
-    for (const auto &pair : {QPair{Ids::Lens, QStringLiteral("lens.capture")}, QPair{Ids::Look, QStringLiteral("look.preview_selection")}}) {
-        const QJsonObject payload{{"action", pair.second}, {"version", 1}};
-        if (!referenceReason(pair.first, payload).isEmpty()) continue;
-        const auto resolver = WheelInvoke::actionFor(manifestFor(pair.first), payload);
-        for (const auto &type : resolver.value("produces").toArray()) {
+    if (!lensProduces.isEmpty()) {
+        for (const auto &type : lensProduces) {
             if (!selectionCompatible(accepts, type.toString())) continue;
-            modes << (pair.first == Ids::Lens ? "lens-selection" : "file-selection");
+            modes << QStringLiteral("lens-selection");
+            break;
+        }
+    }
+    if (!lookProduces.isEmpty()) {
+        for (const auto &type : lookProduces) {
+            if (!selectionCompatible(accepts, type.toString())) continue;
+            modes << QStringLiteral("file-selection");
             break;
         }
     }
@@ -581,8 +630,9 @@ QString glyphFor(const QString &app)
 
 QVariantList ArcadeLinkProvider::tools() const
 {
+    if (!m_enabled) return {};
+    if (!m_toolsDirty) return m_toolsCache;
     QVariantList rows;
-    if (!m_enabled) return rows;
     // The same corrections every Arcade menu applies (Link SPEC §5.5): the catalog's hidden and renamed actions
     // and the ones the user hid.
     const auto rules = Catalog::load(m_locations).rules;
@@ -590,6 +640,13 @@ QVariantList ArcadeLinkProvider::tools() const
     for (const auto &ref : rules.value("hide").toArray()) hidden.insert(ref.toString());
     for (const auto &ref : loadOfferPrefs(m_locations).value("hidden").toArray()) hidden.insert(ref.toString());
     const auto renamed = rules.value("rename").toObject();
+    auto resolverProduces = [&](const QString &appId, const QString &actionId) {
+        const QJsonObject payload{{"action", actionId}, {"version", 1}};
+        if (!referenceReason(appId, payload).isEmpty()) return QJsonArray{};
+        return WheelInvoke::actionFor(manifestFor(appId), payload).value("produces").toArray();
+    };
+    const QJsonArray lensProduces = resolverProduces(Ids::Lens, QStringLiteral("lens.capture"));
+    const QJsonArray lookProduces = resolverProduces(Ids::Look, QStringLiteral("look.preview_selection"));
     for (const auto &value : m_manifests) {
         const auto manifest = value.toObject();
         const auto id = manifest.value("id").toString();
@@ -606,7 +663,7 @@ QVariantList ArcadeLinkProvider::tools() const
             if (hidden.contains(ref)) continue;
             if (renamed.value(ref).isString()) action.insert("title", renamed.value(ref).toString());
             if (!actionUsable(manifest, action)) continue;
-            const auto modes = inputModes(action);
+            const auto modes = inputModes(action, lensProduces, lookProduces);
             if (modes.isEmpty()) continue;
             action.insert("app", id);
             action.insert("appName", AppMetadata::appName(id));
@@ -624,7 +681,7 @@ QVariantList ArcadeLinkProvider::tools() const
                 auto action = WheelInvoke::actionFor(manifest, {{"action", "box.pipeline.run"},
                                                                 {"options", QJsonObject{{"pipeline", entry.value("id")}}}});
                 if (action.isEmpty() || !actionUsable(manifest, action)) continue;
-                const auto modes = inputModes(action);
+                const auto modes = inputModes(action, lensProduces, lookProduces);
                 if (modes.isEmpty()) continue;
                 action.insert("app", id);
                 action.insert("appName", AppMetadata::appName(id));
@@ -636,7 +693,9 @@ QVariantList ArcadeLinkProvider::tools() const
                 rows.append(action.toVariantMap());
             }
     }
-    return rows;
+    m_toolsCache = rows;
+    m_toolsDirty = false;
+    return m_toolsCache;
 }
 
 bool ArcadeLinkProvider::execute(const QJsonObject &slot, QString *error)

@@ -40,6 +40,7 @@ public:
     void refreshClipboard();
     QObject *ioWorker() const { return m_worker; }
     void cancel(const QString &job);
+    void cancelBackgroundWork();
     bool requestInstall(const QString &app);
     QVariantList connectedApps() const;
     QString shortcutOwner(const QString &accelerator) const;
@@ -55,15 +56,18 @@ signals:
 
 private:
     QString referenceReason(const QString &app, const QJsonObject &payload) const;
-    QStringList inputModes(const QJsonObject &action) const;
+    QStringList inputModes(const QJsonObject &action, const QJsonArray &lensProduces, const QJsonArray &lookProduces) const;
     void startDiscovery();
     void clipboardChanged();
     ArcadeLink::Locations m_locations;
     QThread m_discoveryThread;
     QObject *m_worker = nullptr;
     QJsonArray m_manifests;
+    QHash<QString, QJsonObject> m_manifestsById;
     QJsonObject m_states;
     QJsonObject m_errors;
+    mutable QVariantList m_toolsCache;
+    mutable bool m_toolsDirty = true;
     QJsonObject m_link;
     WheelClipboard m_clipboard;
     bool m_clipboardStale = true;
@@ -80,4 +84,5 @@ private:
         QThread *thread;
     };
     QHash<QString, ActiveJob> m_jobs;
+    std::shared_ptr<std::atomic_bool> m_shutdown{std::make_shared<std::atomic_bool>(false)};
 };

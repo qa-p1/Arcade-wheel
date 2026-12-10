@@ -236,7 +236,8 @@ void limitActionText(QJsonObject &action)
 } // namespace
 
 ConfigStore::ConfigStore(QString path)
-    : m_path(path.isEmpty() ? WheelPaths::settingsFile() : std::move(path)), m_legacyPath(path.isEmpty() ? WheelPaths::readableSettingsFile() : QString())
+    : m_path(path.isEmpty() ? WheelPaths::settingsFile() : path),
+      m_legacyPath(path.isEmpty() ? WheelPaths::readableSettingsFile() : QString())
 {
     if (m_legacyPath == m_path) m_legacyPath.clear();
 }

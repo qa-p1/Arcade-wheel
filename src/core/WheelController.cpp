@@ -39,7 +39,7 @@ auto configWorker(F work)
     auto *worker = QThread::create([&] { result = work(); });
     QObject::connect(worker, &QThread::finished, &loop, &QEventLoop::quit);
     worker->start();
-    loop.exec();
+    loop.exec(QEventLoop::ExcludeUserInputEvents | QEventLoop::ExcludeSocketNotifiers);
     worker->wait();
     delete worker;
     return result;
@@ -150,6 +150,11 @@ bool WheelController::flushPendingSave()
     return false;
 }
 
+void WheelController::cancelBackgroundWork()
+{
+    m_dispatcher.arcade().cancelBackgroundWork();
+}
+
 void WheelController::initialize()
 {
     refreshApplications();
@@ -215,6 +220,20 @@ QVariantMap WheelController::currentDeck() const
     auto actions = deck.value("actions").toList();
     for (auto &value : actions) {
         auto action = value.toMap();
+        if (action.value("type").toString() == "application") {
+            const QString icon = action.value("icon").toString();
+            if (icon.isEmpty() || (QDir::isAbsolutePath(icon) && !QFileInfo::exists(icon))) {
+                const QString desktopId = action.value("payload").toMap().value("desktopId").toString();
+                for (const auto &app : m_applications) {
+                    if (app.id == desktopId && !app.icon.isEmpty()) {
+                        action.insert("icon", app.icon);
+                        value = action;
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
         if (action.value("type").toString() != "arcade") continue;
         const auto info = arcadeActionInfo(action);
         action.insert("unavailableReason", info.value("reason"));
@@ -368,8 +387,8 @@ void WheelController::openOverlay()
     QScreen *screen = monitor >= 0 ? screens.at(monitor) : QGuiApplication::primaryScreen();
     if (!screen) return;
     m_closeTimer.stop();
-    m_overlay->setScreen(screen);
-    m_overlay->setGeometry(screen->geometry());
+    if (m_overlay->screen() != screen) m_overlay->setScreen(screen);
+    if (m_overlay->geometry() != screen->geometry()) m_overlay->setGeometry(screen->geometry());
     QString error;
     if (!m_backend->prepareOverlay(m_overlay, &error)) {
         reportError(error);
@@ -383,12 +402,13 @@ void WheelController::openOverlay()
     m_openClock.restart();
     m_waitingForCenter = false;
     m_visible = true;
+    m_backend->setOverlayOpen(true);
     m_revealed = false;
     m_revealOnFrame = true;
     emit overlayRevealedChanged();
     // The QML scene stays loaded and receives an explicit opened change on
     // every invocation, including reopen during the previous exit animation.
-    m_overlay->show();
+    if (!m_overlay->isVisible()) m_overlay->show();
     emit overlayVisibleChanged();
     m_overlay->requestUpdate();
 }
@@ -406,6 +426,7 @@ void WheelController::hideOverlay()
     cancelCenterGesture();
     if (!m_visible) return;
     m_visible = false;
+    m_backend->setOverlayOpen(false);
     m_revealed = false;
     m_revealOnFrame = false;
     emit overlayRevealedChanged();
@@ -1121,11 +1142,16 @@ void WheelController::openUserGuide()
 
 void WheelController::openLicences()
 {
-    // The packaged copy (Linux share/, macOS Resources/), else the licence online.
+    // The packaged copy (Windows install dir, Linux share/, macOS Resources/), else the licence online.
     const QString app = QCoreApplication::applicationDirPath();
-    for (const QString &folder : {app + QStringLiteral("/../share/doc/arcade-wheel"), app + QStringLiteral("/../Resources/licenses")}) {
-        if (!QFileInfo(folder + QStringLiteral("/LICENSE")).isFile()) continue;
+    for (const QString &folder : {app, app + QStringLiteral("/../share/doc/arcade-wheel"), app + QStringLiteral("/../Resources/licenses")}) {
+        const QFileInfo licence(folder + QStringLiteral("/LICENSE"));
+        if (!licence.isFile()) continue;
+#ifdef Q_OS_WIN
+        QDesktopServices::openUrl(QUrl::fromLocalFile(licence.absoluteFilePath()));
+#else
         QDesktopServices::openUrl(QUrl::fromLocalFile(QDir(folder).absolutePath()));
+#endif
         return;
     }
     QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/qa-p1/arcade-wheel/blob/main/LICENSE")));

@@ -11,6 +11,9 @@
 #include "install/AppInstaller.h"
 #ifdef Q_OS_WIN
 #include "platform/windows/WindowsBackend.h"
+#include <QSettings>
+#include <QStyleHints>
+#include <malloc.h>
 #elif defined(Q_OS_MACOS)
 #include "platform/macos/MacOSBackend.h"
 #else
@@ -60,18 +63,33 @@ static void releaseFreedHeap()
 {
 #if defined(__GLIBC__)
     arcade_trim();
+#elif defined(Q_OS_WIN)
+    _heapmin();
+    SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
 #endif
 }
 
-// The tray icon: Wheel's glyph, monochrome (STANDARD §8). White on the usual
-// dark Linux and Windows panels; on macOS a black template image the menu bar
-// tints for its appearance.
+#ifdef Q_OS_WIN
+static bool windowsLightTaskbar()
+{
+    QSettings personalize(
+        QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+        QSettings::NativeFormat);
+    return personalize.value(QStringLiteral("SystemUsesLightTheme"), 0).toInt() != 0;
+}
+#endif
+
+// The tray icon: Wheel's glyph, monochrome (STANDARD §8). White on dark
+// panels, dark on Windows light taskbar; on macOS a black template image the
+// menu bar tints for its appearance.
 static QIcon trayIcon()
 {
     QFile file(QStringLiteral(":/assets/arcade/arcade.wheel.svg"));
     if (!file.open(QIODevice::ReadOnly)) return {};
 #ifdef Q_OS_MACOS
     const QByteArray ink = "#000000";
+#elif defined(Q_OS_WIN)
+    const QByteArray ink = windowsLightTaskbar() ? "#111111" : "#ffffff";
 #else
     const QByteArray ink = "#ffffff";
 #endif
@@ -605,8 +623,23 @@ int main(int argc, char **argv)
     QObject::connect(&arcadeTrayHost, &ArcadeLink::ArcadeTrayHost::stateChanged, &tray, updateTray);
     QObject::connect(&arcadeTrayHost, &ArcadeLink::ArcadeTrayHost::startupReady, &tray, updateTray);
     // Quitting while Tools hosts the tray must not flash Wheel's own icon.
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &arcadeTrayHost, [&arcadeTrayHost] { arcadeTrayHost.finish(); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&] {
+        arcadeTrayHost.finish();
+        tray.hide();
+        server.close();
+        if (link) link->stop();
+        controller.cancelBackgroundWork();
+        overlay.hide();
+        if (settings) settings->hide();
+        if (activity) activity->hide();
+    });
     updateTray();
+#ifdef Q_OS_WIN
+    QObject::connect(app.styleHints(), &QStyleHints::colorSchemeChanged, &tray, [&](Qt::ColorScheme) {
+        const QIcon updated = trayIcon();
+        if (!updated.isNull()) tray.setIcon(updated);
+    });
+#endif
 #ifdef Q_OS_LINUX
     // At login Wheel often starts before the panel that hosts tray icons, and
     // panels restart. Show (or re-register) the icon whenever the tray host

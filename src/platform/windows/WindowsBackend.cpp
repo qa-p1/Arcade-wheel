@@ -46,6 +46,9 @@ namespace {
 constexpr wchar_t kStartMenuIdPrefix[] = L"win-startmenu:";
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t kRunValue[] = L"ArcadeWheel";
+// Distinguishes synthetic keystrokes emitted by Wheel itself from remappers,
+// macro pads, remote desktop and accessibility tools.
+constexpr ULONG_PTR kOwnInjectedExtraInfo = 0x41524357ULL;
 
 template <typename F>
 auto loginWorker(F work)
@@ -55,7 +58,7 @@ auto loginWorker(F work)
     auto *worker = QThread::create([&] { result = work(); });
     QObject::connect(worker, &QThread::finished, &loop, &QEventLoop::quit);
     worker->start();
-    loop.exec();
+    loop.exec(QEventLoop::ExcludeUserInputEvents | QEventLoop::ExcludeSocketNotifiers);
     worker->wait();
     delete worker;
     return result;
@@ -564,6 +567,7 @@ bool sendKeyboardChord(const QVector<UINT> &keys)
         INPUT input{};
         input.type = INPUT_KEYBOARD;
         input.ki.wVk = static_cast<WORD>(key);
+        input.ki.dwExtraInfo = kOwnInjectedExtraInfo;
         inputs.append(input);
     }
     for (auto it = keys.crbegin(); it != keys.crend(); ++it) {
@@ -571,6 +575,7 @@ bool sendKeyboardChord(const QVector<UINT> &keys)
         input.type = INPUT_KEYBOARD;
         input.ki.wVk = static_cast<WORD>(*it);
         input.ki.dwFlags = KEYEVENTF_KEYUP;
+        input.ki.dwExtraInfo = kOwnInjectedExtraInfo;
         inputs.append(input);
     }
     return SendInput(static_cast<UINT>(inputs.size()), inputs.data(), sizeof(INPUT)) ==
@@ -605,10 +610,15 @@ QString shellIconCacheFile(const QString &path)
     if (QFileInfo::exists(cachePath))
         return cachePath;
 
+    const HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const bool mustUninitialize = SUCCEEDED(comResult);
+    const QString native = nativePath(path);
     SHFILEINFOW fileInfo{};
-    if (!SHGetFileInfoW(reinterpret_cast<LPCWSTR>(path.utf16()), 0, &fileInfo,
-                        sizeof(fileInfo), SHGFI_ICON | SHGFI_LARGEICON) ||
-        !fileInfo.hIcon)
+    const DWORD_PTR fetched = SHGetFileInfoW(reinterpret_cast<LPCWSTR>(native.utf16()), 0, &fileInfo,
+                                             sizeof(fileInfo), SHGFI_ICON | SHGFI_LARGEICON);
+    if (mustUninitialize)
+        CoUninitialize();
+    if (!fetched || !fileInfo.hIcon)
         return {};
 
     constexpr int iconSize = 64;
@@ -697,9 +707,8 @@ void WindowsBackend::configureTrigger(const QJsonObject &trigger)
     stopHookThread();
     // Replacing the trigger mid-hold must not run the current selection. Queue
     // the cancel so it arrives after any edge the hook thread already posted.
-    if (m_triggerDown)
+    if (m_triggerDown.exchange(false, std::memory_order_acq_rel))
         QMetaObject::invokeMethod(this, [this] { emit triggerCancelled(); }, Qt::QueuedConnection);
-    m_triggerDown = false;
 
     const ParsedTrigger parsed = parseTrigger(trigger);
     if (!parsed.error.isEmpty()) {
@@ -758,22 +767,34 @@ bool WindowsBackend::prepareOverlay(QQuickWindow *window, QString *error)
         return false;
     }
 
-    window->setFlags(Qt::Window | Qt::FramelessWindowHint | Qt::Tool |
-                     Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
-    window->setColor(Qt::transparent);
+    // Calling setFlags() on a live, visible Qt Quick window on Windows forces
+    // native HWND/RHI surface recreation mid-animation. Configure flags once
+    // before the overlay is mapped; on subsequent opens only reassert topmost.
+    const bool firstPrepare = m_preparedOverlay != window;
+    if (firstPrepare) {
+        window->setFlags(Qt::Window | Qt::FramelessWindowHint | Qt::Tool |
+                         Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
+        window->setColor(Qt::transparent);
+    }
     const HWND handle = reinterpret_cast<HWND>(window->winId());
     if (!handle) {
         assignError(error, QStringLiteral("Windows did not create the overlay window."));
         return false;
     }
 
-    const LONG_PTR oldStyle = GetWindowLongPtrW(handle, GWL_EXSTYLE);
-    SetLastError(ERROR_SUCCESS);
-    const LONG_PTR newStyle = oldStyle | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-    const LONG_PTR previousStyle = SetWindowLongPtrW(handle, GWL_EXSTYLE, newStyle);
-    if (!previousStyle && GetLastError() != ERROR_SUCCESS) {
-        assignError(error, QStringLiteral("Could not set overlay window styles: %1").arg(win32Error()));
-        return false;
+    if (firstPrepare || m_preparedHwnd != handle) {
+        const LONG_PTR oldStyle = GetWindowLongPtrW(handle, GWL_EXSTYLE);
+        const LONG_PTR newStyle = oldStyle | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        if (newStyle != oldStyle) {
+            SetLastError(ERROR_SUCCESS);
+            const LONG_PTR previousStyle = SetWindowLongPtrW(handle, GWL_EXSTYLE, newStyle);
+            if (!previousStyle && GetLastError() != ERROR_SUCCESS) {
+                assignError(error, QStringLiteral("Could not set overlay window styles: %1").arg(win32Error()));
+                return false;
+            }
+        }
+        m_preparedOverlay = window;
+        m_preparedHwnd = handle;
     }
     if (!SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0,
                       SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
@@ -784,6 +805,11 @@ bool WindowsBackend::prepareOverlay(QQuickWindow *window, QString *error)
     if (error)
         error->clear();
     return true;
+}
+
+void WindowsBackend::setOverlayOpen(bool open)
+{
+    m_overlayOpen.store(open, std::memory_order_release);
 }
 
 QPointF WindowsBackend::cursorPosition() const
@@ -1067,22 +1093,42 @@ bool WindowsBackend::hasRequiredModifiers() const
     return true;
 }
 
+bool WindowsBackend::isRequiredModifierKey(UINT virtualKey) const
+{
+    for (UINT modifier : m_requiredModifiers) {
+        if (matchesConfiguredKey(modifier, virtualKey))
+            return true;
+    }
+    return false;
+}
+
 LRESULT CALLBACK WindowsBackend::keyboardHookProc(int code, WPARAM message, LPARAM data)
 {
     // Runs on the hook thread. Signals are delivered to the GUI thread queued.
     WindowsBackend *owner = s_hookOwner.load();
     if (code >= 0 && owner && data) {
         const auto *keyEvent = reinterpret_cast<const KBDLLHOOKSTRUCT *>(data);
-        if (!(keyEvent->flags & LLKHF_INJECTED)) {
+        const bool ownInjected = (keyEvent->flags & LLKHF_INJECTED) != 0 &&
+                                 keyEvent->dwExtraInfo == kOwnInjectedExtraInfo;
+        if (!ownInjected) {
             const bool keyDown = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
             const bool keyUp = message == WM_KEYUP || message == WM_SYSKEYUP;
+            // The overlay is WS_EX_NOACTIVATE so Qt never receives Escape directly.
+            if (keyDown && keyEvent->vkCode == VK_ESCAPE &&
+                owner->m_overlayOpen.load(std::memory_order_acquire)) {
+                owner->m_triggerDown.store(false, std::memory_order_release);
+                owner->m_overlayOpen.store(false, std::memory_order_release);
+                emit owner->triggerCancelled();
+                return 1;
+            }
             if (keyDown && matchesConfiguredKey(owner->m_triggerVirtualKey, keyEvent->vkCode) &&
-                !owner->m_triggerDown && owner->hasRequiredModifiers()) {
-                owner->m_triggerDown = true;
+                !owner->m_triggerDown.load(std::memory_order_acquire) && owner->hasRequiredModifiers()) {
+                owner->m_triggerDown.store(true, std::memory_order_release);
                 emit owner->triggerPressed();
-            } else if (keyUp && matchesConfiguredKey(owner->m_triggerVirtualKey, keyEvent->vkCode) &&
-                       owner->m_triggerDown) {
-                owner->m_triggerDown = false;
+            } else if (keyUp && owner->m_triggerDown.load(std::memory_order_acquire) &&
+                       (matchesConfiguredKey(owner->m_triggerVirtualKey, keyEvent->vkCode) ||
+                        owner->isRequiredModifierKey(keyEvent->vkCode))) {
+                owner->m_triggerDown.store(false, std::memory_order_release);
                 emit owner->triggerReleased();
             }
         }

@@ -38,6 +38,7 @@ class WheelController final : public QObject {
     Q_PROPERTY(QString configPath READ configPath CONSTANT)
     Q_PROPERTY(QString logsPath READ logsPath CONSTANT)
     Q_PROPERTY(QString channel READ channel CONSTANT)
+    Q_PROPERTY(bool desktopActionsSupported READ desktopActionsSupported CONSTANT)
     // Arcade Link: an action another app asked to add, waiting for the user
     // to choose a slot and save it.
     Q_PROPERTY(QVariantMap linkDraft READ linkDraft NOTIFY linkDraftChanged)
@@ -47,6 +48,7 @@ public:
     ~WheelController() override;
     void initialize();
     bool flushPendingSave();
+    void cancelBackgroundWork();
     void setOverlayView(QQuickView *view);
 
     QVariantMap config() const { return m_config.toVariantMap(); }
@@ -75,6 +77,7 @@ public:
     QString logsPath() const;
     // The installed channel from the receipt; empty when not installed.
     QString channel() const;
+    bool desktopActionsSupported() const { return m_backend && m_backend->supportsDesktopActions(); }
     Q_INVOKABLE void openLogsFolder();
     Q_INVOKABLE void openUserGuide();
     Q_INVOKABLE void openLicences();

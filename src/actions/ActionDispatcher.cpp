@@ -53,7 +53,12 @@ QString ActionDispatcher::unavailableReason(const QJsonObject &action) const
         return payload.value(QStringLiteral("url")).toString().isEmpty() ? QStringLiteral("URL is empty") : QString();
     if (type == QStringLiteral("file"))
         return QFileInfo::exists(payload.value(QStringLiteral("path")).toString()) ? QString() : QStringLiteral("File or folder is missing");
-    if (type == QStringLiteral("system") || type == QStringLiteral("media") || type == QStringLiteral("desktop"))
+    if (type == QStringLiteral("desktop")) {
+        if (m_backend && !m_backend->supportsDesktopActions())
+            return QStringLiteral("Desktop actions are not supported on this platform");
+        return payload.value(QStringLiteral("id")).toString().isEmpty() ? QStringLiteral("Action is incomplete") : QString();
+    }
+    if (type == QStringLiteral("system") || type == QStringLiteral("media"))
         return payload.value(QStringLiteral("id")).toString().isEmpty() ? QStringLiteral("Action is incomplete") : QString();
     if (type == QStringLiteral("arcade")) return m_arcade->unavailableReason(action);
     if (type == QStringLiteral("plugin")) {

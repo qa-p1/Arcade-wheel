@@ -26,9 +26,9 @@ void applyApplicationIdentity()
 }
 
 ArcadeLink::AppDirs dirs() { return ArcadeLink::appDirs(kAppId); }
-QString settingsFile() { return dirs().settingsFile(); }
-QString cacheDir() { return dirs().cache; }
-QString logsDir() { return dirs().cache + QStringLiteral("/logs"); }
+QString settingsFile() { return QDir::toNativeSeparators(QDir::cleanPath(dirs().settingsFile())); }
+QString cacheDir() { return QDir::toNativeSeparators(QDir::cleanPath(dirs().cache)); }
+QString logsDir() { return QDir::toNativeSeparators(QDir::cleanPath(dirs().cache + QStringLiteral("/logs"))); }
 
 QString readableSettingsFile()
 {

@@ -30,6 +30,7 @@ public:
 
     bool setStartOnLogin(bool, QString *) override { return true; }
     bool startOnLogin() const override { return false; }
+    bool supportsDesktopActions() const override { return desktopActionsSupported; }
 
     QVector<DiscoveredApplication> availableApplications;
     int launchCalls = 0;
@@ -39,6 +40,7 @@ public:
     bool lastFocusExisting = false;
     bool launchResult = true;
     bool systemActionResult = true;
+    bool desktopActionsSupported = true;
 };
 
 class ActionDispatcherTest final : public QObject {
@@ -158,6 +160,20 @@ private slots:
         QVERIFY2(dispatcher.execute(action, true, &error), qPrintable(error));
         QCOMPARE(backend.systemActionCalls, 1);
         QCOMPARE(backend.lastSystemAction, backendId);
+    }
+
+    void desktopActionsAreUnavailableWhenBackendDoesNotSupportThem()
+    {
+        FakePlatformBackend backend;
+        backend.desktopActionsSupported = false;
+        ActionDispatcher dispatcher(&backend);
+        const QJsonObject action{{QStringLiteral("type"), QStringLiteral("desktop")},
+                                 {QStringLiteral("payload"), QJsonObject{{QStringLiteral("id"), QStringLiteral("fullscreen")}}}};
+        QCOMPARE(dispatcher.unavailableReason(action),
+                 QStringLiteral("Desktop actions are not supported on this platform"));
+        QString error;
+        QVERIFY(!dispatcher.execute(action, true, &error));
+        QCOMPARE(backend.systemActionCalls, 0);
     }
 };
 

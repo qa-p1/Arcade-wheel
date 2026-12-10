@@ -38,7 +38,7 @@ add_library(arcade_core STATIC
     src/link/WheelInvoke.h src/link/WheelInvoke.cpp
 )
 target_include_directories(arcade_core PUBLIC src)
-target_link_libraries(arcade_core PUBLIC arcade_link_qt Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Widgets Qt6::Network)
+target_link_libraries(arcade_core PUBLIC arcade_link_qt Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Widgets Qt6::Network Qt6::Svg)
 # WheelController's metatypes, for the QML_FOREIGN registration in wheel_ui.
 qt_extract_metatypes(arcade_core)
 

@@ -22,6 +22,8 @@ public:
     virtual void configureTrigger(const QJsonObject &trigger) = 0;
     virtual void setTriggerHoldThreshold(int) {}
     virtual bool prepareOverlay(QQuickWindow *window, QString *error) = 0;
+    virtual void setOverlayOpen(bool) {}
+    virtual bool supportsDesktopActions() const { return true; }
     virtual QPointF cursorPosition() const = 0;
     virtual bool movePointer(const QPointF &) { return false; }
     virtual QString shortcutValidationError(const QString &) const { return {}; }

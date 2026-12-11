@@ -5,6 +5,10 @@ import Arcade
 
 // The ring (Template B, canvas variant). Geometry and motion follow the
 // user's appearance settings; colours and type come from the kit theme.
+// Motion follows the Arcade motion spec v2: the ring opens from its centre in
+// 150 ms (97 % to full size, with a 3 % spring and a fade), the targeted
+// petal's highlight fades in over 80 ms, and closing is a 85 ms fade. None of
+// it waits on input: the gesture reads the selection, never the animation.
 
 Item {
     id: root
@@ -85,7 +89,14 @@ Item {
     readonly property real selectedScale: Math.max(1,Math.min(1.12,setting("selectedScale",1.06)))
     readonly property bool labelsEnabled: appearance && appearance.labels === true
     // The kit accent (Wheel's amber) unless "Use a custom colour" is on.
-    readonly property color accentColor: appearance && appearance.customAccent && appearance.accentColor ? appearance.accentColor : Theme.accent
+    readonly property bool customAccent: !!(appearance && appearance.customAccent && appearance.accentColor)
+    readonly property color accentColor: customAccent ? appearance.accentColor : Theme.accent
+    // The targeted petal's fill and glyph: the kit's soft accent and accent
+    // ink, or the same mix of a custom colour over the petal surface.
+    readonly property color accentFill: customAccent ? Qt.rgba(panelColor.r+(accentColor.r-panelColor.r)*0.16,
+                                                               panelColor.g+(accentColor.g-panelColor.g)*0.16,
+                                                               panelColor.b+(accentColor.b-panelColor.b)*0.16, 1) : Theme.accentSoft
+    readonly property color accentInk: customAccent ? accentColor : Theme.accentInk
     readonly property real surfaceOpacity: Math.max(0.45,Math.min(1,setting("opacity",0.94)))
     readonly property color panelColor: Theme.panel
     readonly property color sunkenColor: Theme.sunken
@@ -126,19 +137,21 @@ Item {
             model: root.slotCount
             delegate: Item {
                 id: slot
+                objectName: "slot-" + index
                 required property int index
                 property var action: root.actions[index]
                 property real progress: 0
                 property real highlight: root.effectiveSelection === index ? 1 : 0
                 readonly property real angle: -Math.PI/2 + index*Math.PI*2/Math.max(1,root.slotCount)
-                readonly property real entranceScale: 0.68 + 0.32*progress
+                // Opens from the centre: 97 % and 6 % of the way in, to full size.
+                readonly property real entranceScale: 0.97 + 0.03*progress
                 readonly property var iconPoint: root.polar(root.iconRadius,angle)
                 readonly property string path: root.segmentPath(index)
                 width: root.width; height: root.height
-                x: -Math.cos(angle)*root.iconRadius*entranceScale*(1-progress)
-                y: -Math.sin(angle)*root.iconRadius*entranceScale*(1-progress)
+                x: -Math.cos(angle)*root.iconRadius*0.06*(1-progress)
+                y: -Math.sin(angle)*root.iconRadius*0.06*(1-progress)
                 scale: entranceScale*(1+highlight*(root.selectedScale-1))
-                opacity: Math.min(1,progress*1.8)*(0.5+0.5*root.deckPhase)
+                opacity: Math.min(1,progress*1.6)*(0.5+0.5*root.deckPhase)
                 rotation: (1-root.deckPhase)*root.deckDirection*7
                 z: highlight > 0 ? 2 : 1
                 function enter() {
@@ -158,30 +171,50 @@ Item {
                     function onSlotsLeave() { slot.leave() }
                     function onSlotsSettle() { slot.settle() }
                 }
-                Behavior on highlight { NumberAnimation { duration: root.duration(105); easing.type: Easing.OutCubic } }
-                SequentialAnimation {
+                Behavior on highlight { NumberAnimation { duration: root.duration(80); easing.type: Easing.OutCubic } }
+                // Every petal opens together (no stagger), so the whole ring is
+                // in place 150 ms after the shortcut.
+                NumberAnimation {
                     id: entrance
-                    PauseAnimation { duration: root.duration(slot.index*26) }
-                    NumberAnimation { target: slot; property: "progress"; to: 1; duration: root.duration(310); easing.type: Easing.OutCubic }
+                    target: slot; property: "progress"; to: 1; duration: root.duration(150)
+                    easing.type: Easing.OutBack; easing.overshoot: 0.9
                 }
                 NumberAnimation { id: exitAnimation; target: slot; property: "progress"; to: 0; duration: root.duration(85); easing.type: Easing.InCubic }
                 Shape {
                     y: 5; anchors.fill: parent
                     ShapePath { strokeColor: "transparent"; fillColor: Qt.rgba(0, 0, 0, Theme.dark ? 0.19 : 0.1); PathSvg { path: slot.path } }
                 }
+                // The accent ring: a soft halo outside the targeted petal's edge,
+                // the way the kit draws a focus ring.
                 Shape {
+                    objectName: "accentRing-" + slot.index
+                    anchors.fill: parent
+                    visible: slot.highlight > 0.01
+                    opacity: slot.highlight
+                    preferredRendererType: Shape.CurveRenderer
+                    ShapePath {
+                        strokeWidth: 8
+                        strokeColor: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, Theme.dark ? 0.32 : 0.26)
+                        fillColor: "transparent"
+                        joinStyle: ShapePath.RoundJoin
+                        PathSvg { path: slot.path }
+                    }
+                }
+                Shape {
+                    objectName: "petal-" + slot.index
                     anchors.fill: parent
                     preferredRendererType: Shape.CurveRenderer
                     ShapePath {
-                        // panel at the surface opacity, the accent at 16 % when selected;
-                        // a 1 px line, 2 px accent on the selected slot.
+                        // The kit's panel surface at the surface opacity with a 1 px
+                        // line; the targeted petal takes the soft accent and a 2 px
+                        // accent edge.
                         strokeWidth: 1+slot.highlight
                         strokeColor: Qt.rgba(root.lineColor.r+(root.accentColor.r-root.lineColor.r)*slot.highlight,
                                              root.lineColor.g+(root.accentColor.g-root.lineColor.g)*slot.highlight,
                                              root.lineColor.b+(root.accentColor.b-root.lineColor.b)*slot.highlight,1)
-                        fillColor: Qt.rgba(root.panelColor.r+(root.accentColor.r-root.panelColor.r)*0.16*slot.highlight,
-                                           root.panelColor.g+(root.accentColor.g-root.panelColor.g)*0.16*slot.highlight,
-                                           root.panelColor.b+(root.accentColor.b-root.panelColor.b)*0.16*slot.highlight,root.surfaceOpacity)
+                        fillColor: Qt.rgba(root.panelColor.r+(root.accentFill.r-root.panelColor.r)*slot.highlight,
+                                           root.panelColor.g+(root.accentFill.g-root.panelColor.g)*slot.highlight,
+                                           root.panelColor.b+(root.accentFill.b-root.panelColor.b)*slot.highlight,root.surfaceOpacity)
                         PathSvg { path: slot.path }
                     }
                 }
@@ -197,7 +230,7 @@ Item {
                         text: slot.action && slot.action.type !== "none" ? (slot.action.name || "A").substring(0,1).toUpperCase() : "+"
                         font.family: Theme.fontSans
                         font.pixelSize: root.iconSize*0.65; font.weight: Font.Medium
-                        color: slot.highlight > 0.5 ? root.accentColor : Theme.muted
+                        color: slot.highlight > 0.5 ? root.accentInk : Theme.muted
                     }
                     Image {
                         id: appIcon
@@ -237,10 +270,12 @@ Item {
             width: root.centerRadius*2; height: width; radius: width/2; z: 5
             color: Qt.rgba(root.sunkenColor.r,root.sunkenColor.g,root.sunkenColor.b,root.surfaceOpacity)
             border.color: root.hubPressed ? root.accentColor : root.lineColor; border.width: 1
+            objectName: "hub"
             opacity: root.opened ? 1 : 0
-            scale: root.opened ? (root.hubPressed ? 0.95 : 1) : 0.85
-            Behavior on opacity { NumberAnimation { duration: root.duration(90) } }
-            Behavior on scale { NumberAnimation { duration: root.duration(140); easing.type: Easing.OutCubic } }
+            // Opens with the ring from 97 %; a press gives it the kit's 97 %.
+            scale: root.opened ? (root.hubPressed ? 0.97 : 1) : 0.97
+            Behavior on opacity { NumberAnimation { duration: root.duration(root.opened ? 150 : 85); easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: root.duration(root.hubPressed ? 120 : 150); easing.type: Easing.OutCubic } }
             Text {
                 anchors.fill: parent; anchors.margins: 9
                 text: root.selectedName()

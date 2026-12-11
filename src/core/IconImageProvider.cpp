@@ -93,7 +93,23 @@ QImage IconImageProvider::requestImage(const QString &id, QSize *size, const QSi
     // QML adds "?v=<generation>" after the encoded name to bypass its cache.
     QString name = QUrl::fromPercentEncoding(id.section(u'?', 0, 0).toUtf8());
     if (name.startsWith(QStringLiteral("qrc:/"))) name = name.mid(3);
-    QIcon icon = QFileInfo::exists(name) ? QIcon(name) : QIcon::fromTheme(name);
+    const bool fileExists = QFileInfo::exists(name);
+    // Load raster icon files directly so they scale cleanly to the requested size
+    // (QIcon::paint does not upscale a 48/64 px pixmap into a 96 px slot).
+    if (fileExists && !name.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)) {
+        QImage loaded(name);
+        if (!loaded.isNull()) {
+            const QImage scaled = loaded.scaled(width, height, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            QImage image(QSize(width, height), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            painter.drawImage((width - scaled.width()) / 2, (height - scaled.height()) / 2, scaled);
+            if (size) *size = image.size();
+            return image;
+        }
+    }
+    QIcon icon = fileExists ? QIcon(name) : QIcon::fromTheme(name);
     // Current Adwaita ships only symbolic action icons (media-playback-start-symbolic).
     bool symbolic = false;
     if (icon.isNull() && !QFileInfo::exists(name)) {

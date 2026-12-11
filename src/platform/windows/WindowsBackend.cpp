@@ -26,6 +26,8 @@
 #include <QThread>
 #include <QUuid>
 
+#include <commctrl.h>
+#include <commoncontrols.h>
 #include <powrprof.h>
 #include <shlobj.h>
 #include <shellapi.h>
@@ -106,6 +108,8 @@ struct ShortcutInfo {
     QString arguments;
     QString workingDirectory;
     QString description;
+    QString iconLocation;
+    int iconIndex = 0;
 };
 
 bool readShortcut(const QString &shortcutPath, ShortcutInfo *info)
@@ -134,11 +138,17 @@ bool readShortcut(const QString &shortcutPath, ShortcutInfo *info)
         std::array<wchar_t, 32768> arguments{};
         std::array<wchar_t, 32768> workingDirectory{};
         std::array<wchar_t, 32768> description{};
+        std::array<wchar_t, 32768> iconLocation{};
+        int iconIndex = 0;
         WIN32_FIND_DATAW findData{};
         link->GetPath(target.data(), static_cast<int>(target.size()), &findData, SLGP_RAWPATH);
         link->GetArguments(arguments.data(), static_cast<int>(arguments.size()));
         link->GetWorkingDirectory(workingDirectory.data(), static_cast<int>(workingDirectory.size()));
         link->GetDescription(description.data(), static_cast<int>(description.size()));
+        if (SUCCEEDED(link->GetIconLocation(iconLocation.data(), static_cast<int>(iconLocation.size()), &iconIndex))) {
+            info->iconLocation = QString::fromWCharArray(iconLocation.data());
+            info->iconIndex = iconIndex;
+        }
         info->target = QString::fromWCharArray(target.data());
         info->arguments = QString::fromWCharArray(arguments.data());
         info->workingDirectory = QString::fromWCharArray(workingDirectory.data());
@@ -582,16 +592,37 @@ bool sendKeyboardChord(const QVector<UINT> &keys)
            static_cast<UINT>(inputs.size());
 }
 
-QString shellIconCachePath(const QString &path)
+QString shellIconCachePath(const QString &path, const ShortcutInfo &shortcut)
 {
     const QString cacheRoot = WheelPaths::cacheDir();
     if (cacheRoot.isEmpty())
         return {};
 
     const QFileInfo shortcutInfo(path);
-    QByteArray fingerprint = shortcutInfo.absoluteFilePath().toCaseFolded().toUtf8();
+    const QString resolvedIcon = expandEnvironmentVariables(shortcut.iconLocation).trimmed();
+    const QString resolvedTarget = expandEnvironmentVariables(shortcut.target).trimmed();
+    QByteArray fingerprint("v2:");
+    fingerprint += shortcutInfo.absoluteFilePath().toCaseFolded().toUtf8();
     fingerprint += QByteArray::number(shortcutInfo.lastModified().toMSecsSinceEpoch());
     fingerprint += QByteArray::number(shortcutInfo.size());
+    if (!resolvedIcon.isEmpty()) {
+        const QFileInfo iconFile(resolvedIcon);
+        fingerprint += '|';
+        fingerprint += resolvedIcon.toCaseFolded().toUtf8();
+        fingerprint += '#';
+        fingerprint += QByteArray::number(shortcut.iconIndex);
+        fingerprint += ':';
+        fingerprint += QByteArray::number(iconFile.lastModified().toMSecsSinceEpoch());
+    }
+    if (!resolvedTarget.isEmpty()) {
+        const QFileInfo targetFile(resolvedTarget);
+        fingerprint += '|';
+        fingerprint += resolvedTarget.toCaseFolded().toUtf8();
+        fingerprint += ':';
+        fingerprint += QByteArray::number(targetFile.lastModified().toMSecsSinceEpoch());
+        fingerprint += ':';
+        fingerprint += QByteArray::number(targetFile.size());
+    }
     const QString directoryPath = QDir(cacheRoot).filePath(QStringLiteral("windows-icons"));
     QDir directory;
     if (!directory.mkpath(directoryPath))
@@ -602,52 +633,81 @@ QString shellIconCachePath(const QString &path)
     return QDir(directoryPath).filePath(filename);
 }
 
-QString shellIconCacheFile(const QString &path)
+bool hasVisiblePixels(const QImage &image)
 {
-    const QString cachePath = shellIconCachePath(path);
-    if (cachePath.isEmpty())
-        return {};
-    if (QFileInfo::exists(cachePath))
-        return cachePath;
+    if (image.isNull() || image.width() <= 0 || image.height() <= 0)
+        return false;
+    const QImage rgba = image.format() == QImage::Format_ARGB32 ? image : image.convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < rgba.height(); ++y) {
+        const auto *row = reinterpret_cast<const QRgb *>(rgba.constScanLine(y));
+        for (int x = 0; x < rgba.width(); ++x) {
+            if (qAlpha(row[x]) > 0)
+                return true;
+        }
+    }
+    return false;
+}
 
-    const HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const bool mustUninitialize = SUCCEEDED(comResult);
-    const QString native = nativePath(path);
-    SHFILEINFOW fileInfo{};
-    const DWORD_PTR fetched = SHGetFileInfoW(reinterpret_cast<LPCWSTR>(native.utf16()), 0, &fileInfo,
-                                             sizeof(fileInfo), SHGFI_ICON | SHGFI_LARGEICON);
-    if (mustUninitialize)
-        CoUninitialize();
-    if (!fetched || !fileInfo.hIcon)
+QImage imageFromHBitmap(HBITMAP bitmap)
+{
+    if (!bitmap)
+        return {};
+    BITMAP info{};
+    if (!GetObjectW(bitmap, sizeof(info), &info) || info.bmWidth <= 0 || info.bmHeight <= 0)
         return {};
 
-    constexpr int iconSize = 64;
+    const int width = info.bmWidth;
+    const int height = info.bmHeight;
+    QImage result(width, height, QImage::Format_ARGB32);
+    result.fill(Qt::transparent);
+
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = width;
+    bmi.bmiHeader.biHeight = -height;
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+
+    HDC dc = GetDC(nullptr);
+    const int rows = dc ? GetDIBits(dc, bitmap, 0, static_cast<UINT>(height), result.bits(), &bmi, DIB_RGB_COLORS) : 0;
+    if (dc)
+        ReleaseDC(nullptr, dc);
+    if (!rows)
+        return {};
+    return hasVisiblePixels(result) ? result : QImage();
+}
+
+QImage imageFromHIcon(HICON hicon, int fallbackSize)
+{
+    if (!hicon)
+        return {};
+    QImage image = QImage::fromHICON(hicon);
+    if (hasVisiblePixels(image)) {
+        DestroyIcon(hicon);
+        return image;
+    }
+
+    // Fallback for legacy mask icons when QImage::fromHICON leaves an empty image.
+    const int size = qBound(32, fallbackSize, 256);
     HDC screenDc = GetDC(nullptr);
     HDC memoryDc = screenDc ? CreateCompatibleDC(screenDc) : nullptr;
     BITMAPINFO bitmapInfo{};
     bitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bitmapInfo.bmiHeader.biWidth = iconSize;
-    bitmapInfo.bmiHeader.biHeight = -iconSize;
+    bitmapInfo.bmiHeader.biWidth = size;
+    bitmapInfo.bmiHeader.biHeight = -size;
     bitmapInfo.bmiHeader.biPlanes = 1;
     bitmapInfo.bmiHeader.biBitCount = 32;
     bitmapInfo.bmiHeader.biCompression = BI_RGB;
     void *pixels = nullptr;
-    HBITMAP bitmap = memoryDc ? CreateDIBSection(screenDc, &bitmapInfo, DIB_RGB_COLORS,
-                                                 &pixels, nullptr, 0)
-                              : nullptr;
+    HBITMAP bitmap = memoryDc ? CreateDIBSection(screenDc, &bitmapInfo, DIB_RGB_COLORS, &pixels, nullptr, 0) : nullptr;
     HGDIOBJ oldBitmap = bitmap ? SelectObject(memoryDc, bitmap) : nullptr;
     if (bitmap && pixels) {
-        std::memset(pixels, 0, iconSize * iconSize * 4);
-        DrawIconEx(memoryDc, 0, 0, fileInfo.hIcon, iconSize, iconSize, 0, nullptr, DI_NORMAL);
+        std::memset(pixels, 0, static_cast<size_t>(size) * static_cast<size_t>(size) * 4);
+        DrawIconEx(memoryDc, 0, 0, hicon, size, size, 0, nullptr, DI_NORMAL);
+        QImage drawn(static_cast<const uchar *>(pixels), size, size, size * 4, QImage::Format_ARGB32);
+        image = drawn.copy();
     }
-
-    QImage iconImage;
-    if (bitmap && pixels) {
-        QImage image(static_cast<const uchar *>(pixels), iconSize, iconSize, iconSize * 4,
-                     QImage::Format_ARGB32);
-        iconImage = image.copy();
-    }
-
     if (oldBitmap)
         SelectObject(memoryDc, oldBitmap);
     if (bitmap)
@@ -656,7 +716,154 @@ QString shellIconCacheFile(const QString &path)
         DeleteDC(memoryDc);
     if (screenDc)
         ReleaseDC(nullptr, screenDc);
-    DestroyIcon(fileInfo.hIcon);
+    DestroyIcon(hicon);
+    return hasVisiblePixels(image) ? image : QImage();
+}
+
+// Crops excessive transparent margins that SHIL_JUMBO (256x256) adds when a small icon
+// (e.g. 32x32 or 48x48) is placed into the top-left corner of a 256x256 slot.
+QImage cropJumboCornerPadding(const QImage &image)
+{
+    if (image.isNull() || image.width() < 128 || image.height() < 128)
+        return image;
+    const QImage rgba = image.format() == QImage::Format_ARGB32 ? image : image.convertToFormat(QImage::Format_ARGB32);
+    int maxX = -1;
+    int maxY = -1;
+    for (int y = 0; y < rgba.height(); ++y) {
+        const auto *row = reinterpret_cast<const QRgb *>(rgba.constScanLine(y));
+        for (int x = 0; x < rgba.width(); ++x) {
+            if (qAlpha(row[x]) > 8) {
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+    if (maxX < 0 || maxY < 0)
+        return image;
+    const int contentExtent = qMax(maxX + 1, maxY + 1);
+    if (contentExtent <= image.width() / 2) {
+        const int side = qBound(32, contentExtent, qMin(image.width(), image.height()));
+        return rgba.copy(0, 0, side, side);
+    }
+    return image;
+}
+
+QImage extractIconFromResource(const QString &filePath, int iconIndex, int desiredSize)
+{
+    if (filePath.isEmpty() || !QFileInfo::exists(filePath))
+        return {};
+    const QString suffix = QFileInfo(filePath).suffix().toLower();
+    if (suffix == QLatin1String("png") || suffix == QLatin1String("jpg") || suffix == QLatin1String("jpeg") ||
+        suffix == QLatin1String("bmp") || suffix == QLatin1String("webp")) {
+        QImage loaded(filePath);
+        return hasVisiblePixels(loaded) ? loaded : QImage();
+    }
+
+    const QString native = nativePath(filePath);
+    for (int size : {desiredSize, 64, 48, 32}) {
+        HICON hicon = nullptr;
+        UINT iconId = 0;
+        const UINT count = PrivateExtractIconsW(reinterpret_cast<LPCWSTR>(native.utf16()), iconIndex, size, size,
+                                                &hicon, &iconId, 1, LR_DEFAULTCOLOR);
+        if (count > 0 && count != static_cast<UINT>(-1) && hicon) {
+            QImage extracted = imageFromHIcon(hicon, size);
+            if (!extracted.isNull())
+                return extracted;
+        } else if (hicon) {
+            DestroyIcon(hicon);
+        }
+    }
+    return {};
+}
+
+QImage extractIconFromShellItem(const QString &filePath, int desiredSize)
+{
+    if (filePath.isEmpty() || !QFileInfo::exists(filePath))
+        return {};
+    const QString native = nativePath(filePath);
+    IShellItemImageFactory *factory = nullptr;
+    if (FAILED(SHCreateItemFromParsingName(reinterpret_cast<LPCWSTR>(native.utf16()), nullptr,
+                                           IID_IShellItemImageFactory, reinterpret_cast<void **>(&factory))) ||
+        !factory) {
+        return {};
+    }
+    HBITMAP hbitmap = nullptr;
+    const SIZE size{desiredSize, desiredSize};
+    const HRESULT hr = factory->GetImage(size, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &hbitmap);
+    factory->Release();
+    if (FAILED(hr) || !hbitmap)
+        return {};
+    QImage image = imageFromHBitmap(hbitmap);
+    DeleteObject(hbitmap);
+    return cropJumboCornerPadding(image);
+}
+
+QImage extractIconFromSystemImageList(const QString &filePath)
+{
+    if (filePath.isEmpty())
+        return {};
+    const QString native = nativePath(filePath);
+    SHFILEINFOW sfi{};
+    if (!SHGetFileInfoW(reinterpret_cast<LPCWSTR>(native.utf16()), 0, &sfi, sizeof(sfi), SHGFI_SYSICONINDEX))
+        return {};
+
+    // ILD_TRANSPARENT without an overlay mask omits the Windows shortcut-arrow overlay.
+    for (int listKind : {SHIL_JUMBO, SHIL_EXTRALARGE}) {
+        IImageList *imageList = nullptr;
+        if (FAILED(SHGetImageList(listKind, IID_IImageList, reinterpret_cast<void **>(&imageList))) || !imageList)
+            continue;
+        HICON hicon = nullptr;
+        const HRESULT hr = imageList->GetIcon(sfi.iIcon, ILD_TRANSPARENT, &hicon);
+        imageList->Release();
+        if (SUCCEEDED(hr) && hicon) {
+            QImage image = cropJumboCornerPadding(imageFromHIcon(hicon, listKind == SHIL_JUMBO ? 256 : 48));
+            if (!image.isNull())
+                return image;
+        }
+    }
+    return {};
+}
+
+QString shellIconCacheFile(const QString &path, const ShortcutInfo &shortcut)
+{
+    const QString cachePath = shellIconCachePath(path, shortcut);
+    if (cachePath.isEmpty())
+        return {};
+    if (QFileInfo::exists(cachePath))
+        return cachePath;
+
+    const HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const bool mustUninitialize = SUCCEEDED(comResult);
+
+    constexpr int targetSize = 128;
+    QImage iconImage;
+
+    // 1. Explicit shortcut IconLocation (custom .ico, .dll resource, or .exe icon index).
+    const QString iconLocation = expandEnvironmentVariables(shortcut.iconLocation).trimmed();
+    if (!iconLocation.isEmpty())
+        iconImage = extractIconFromResource(iconLocation, shortcut.iconIndex, targetSize);
+
+    // 2. Resolved shortcut target (.exe / document) — avoids the .lnk shortcut-arrow overlay.
+    const QString target = expandEnvironmentVariables(shortcut.target).trimmed();
+    if (iconImage.isNull() && !target.isEmpty() && QFileInfo::exists(target)) {
+        iconImage = extractIconFromResource(target, 0, targetSize);
+        if (iconImage.isNull())
+            iconImage = extractIconFromShellItem(target, targetSize);
+        if (iconImage.isNull())
+            iconImage = extractIconFromSystemImageList(target);
+    }
+
+    // 3. Fallback for shell-only shortcuts (e.g. Store/UWP links with no filesystem target):
+    //    system image list with ILD_TRANSPARENT omits the shortcut-arrow overlay.
+    if (iconImage.isNull())
+        iconImage = extractIconFromSystemImageList(path);
+
+    if (mustUninitialize)
+        CoUninitialize();
+    if (iconImage.isNull())
+        return {};
+    if (iconImage.width() > targetSize || iconImage.height() > targetSize)
+        iconImage = iconImage.scaled(targetSize, targetSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     return iconImage.save(cachePath, "PNG") ? cachePath : QString();
 }
 
@@ -879,7 +1086,7 @@ QVector<DiscoveredApplication> WindowsBackend::applications() const
             app.description = shortcut.description.isEmpty()
                                   ? QFileInfo(shortcut.target).fileName()
                                   : shortcut.description;
-            app.icon = shellIconCacheFile(path);
+            app.icon = shellIconCacheFile(path, shortcut);
             result.append(std::move(app));
         }
     }

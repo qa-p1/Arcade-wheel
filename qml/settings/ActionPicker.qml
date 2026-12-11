@@ -418,7 +418,7 @@ T.Popup {
                                     spacing: Theme.space10
                                     Image {
                                         source: "image://icons/" + encodeURIComponent(appRow.modelData.icon || "application-x-executable") + "?v=" + picker.controller.iconGeneration
-                                        sourceSize: Qt.size(Theme.tileSm, Theme.tileSm)
+                                        sourceSize: Qt.size(64, 64)
                                         Layout.preferredWidth: Theme.tileSm
                                         Layout.preferredHeight: Theme.tileSm
                                         fillMode: Image.PreserveAspectFit

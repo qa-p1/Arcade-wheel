@@ -5,6 +5,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-11
+
+### Fixed
+- **Crisp high-resolution Windows application icons without shortcut-arrow overlays (`N6`).** `WindowsBackend` now reads each `.lnk`'s `IconLocation` and target path and extracts 128×128 icons via `PrivateExtractIconsW`, `IShellItemImageFactory` (`SIIGBF_ICONONLY`), or `SHGetImageList` (`SHIL_JUMBO`/`SHIL_EXTRALARGE` with `ILD_TRANSPARENT`, omitting the shortcut overlay), crops `SHIL_JUMBO` corner padding for legacy small icons, and bumps the icon cache key (`v2:`). `IconImageProvider` scales raster icon files directly with smooth filtering to fill the requested slot size cleanly at 125%+ DPI.
+
 ## [1.1.2] - 2026-12-11
 
 ### Fixed

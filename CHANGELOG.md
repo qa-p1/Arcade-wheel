@@ -5,6 +5,18 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-11
+
+### Changed
+- **The targeted slot carries an accent ring.** The slot under the pointer takes the Arcade kit's soft accent with a
+  2 px accent edge and a soft halo around it, and its glyph uses the kit's accent ink, so it reads clearly in light and
+  dark. Every slot stays on the kit's panel surface with its 1 px line; a custom accent colour still applies.
+- **The wheel opens in 150 ms.** All slots open together from the centre (97 % to full size with a slight spring and
+  a fade) instead of one after another over about half a second, so the whole wheel is there before you aim. The
+  highlight follows the pointer in 80 ms, the centre opens with the ring and presses to 97 %. Motion follows the
+  Arcade suite's shared timings; Reduce motion and the animation speed setting still apply, and the hold-and-release
+  gesture never waits for an animation.
+
 ## [1.3.0] - 2026-12-11
 
 ### Fixed

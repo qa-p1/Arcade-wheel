@@ -66,9 +66,9 @@ class WheelViewTest : public QObject {
         m_view->show();
         QVERIFY(QTest::qWaitForWindowExposed(m_view.get()));
     }
-    bool settled(int slots)
+    bool settled(int count)
     {
-        for (int i = 0; i < slots; i++) {
+        for (int i = 0; i < count; i++) {
             auto *slot = child(m_wheel, QStringLiteral("slot-%1").arg(i));
             if (!slot || slot->opacity() < 0.999 || qAbs(slot->property("progress").toReal() - 1.0) > 0.001) return false;
         }

@@ -1,6 +1,7 @@
 // The ring's motion and targeted-petal look (Arcade motion spec v2): the ring
 // opens from its centre within about 150 ms, shows at once with reduced motion,
 // and only the targeted petal carries the accent ring.
+#include <QDir>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QQmlComponent>
@@ -54,7 +55,8 @@ class WheelViewTest : public QObject {
         m_view = std::make_unique<QQuickView>();
         m_view->resize(520, 520);
         QQmlComponent component(m_view->engine());
-        component.setData(Ring, QUrl(QStringLiteral("qrc:/tst_WheelView.qml")));
+        // A file URL, not qrc:/: from qrc:/ the engine finds the static Arcade module twice and calls it ambiguous.
+        component.setData(Ring, QUrl::fromLocalFile(QDir::current().absoluteFilePath(QStringLiteral("tst_WheelView.qml"))));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         auto *root = qobject_cast<QQuickItem *>(component.create());
         QVERIFY(root);

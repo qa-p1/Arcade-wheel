@@ -85,6 +85,8 @@ Item {
     readonly property real slotGap: Math.max(5,Math.min(24,setting("gap",8)))
     readonly property real appearanceScale: Math.max(0.75,Math.min(1.4,setting("scale",1)))
     readonly property real iconSize: Math.max(24,Math.min(54,setting("iconSize",40)))
+    // Overlay text is 14 px or more (premium plan): slot labels, the hub, the deck name and reasons.
+    readonly property real overlayTextSize: 14
     readonly property real animationSpeed: Math.max(0.5,Math.min(2,setting("animationSpeed",1)))
     readonly property real selectedScale: Math.max(1,Math.min(1.12,setting("selectedScale",1.06)))
     readonly property bool labelsEnabled: appearance && appearance.labels === true
@@ -244,17 +246,17 @@ Item {
                 Rectangle {
                     visible: root.labelsEnabled && label.text.length > 0
                     x: slot.iconPoint.x-width/2; y: slot.iconPoint.y+root.iconSize/2-3
-                    width: Math.min(106, label.implicitWidth+Theme.space12); height: label.implicitHeight+Theme.space2*2
+                    width: Math.min(120, label.implicitWidth+Theme.space12); height: label.implicitHeight+Theme.space2*2
                     radius: height/2
                     color: Theme.panel
                     Text {
                         id: label
                         anchors.centerIn: parent
-                        width: Math.min(implicitWidth, 106-Theme.space12)
+                        width: Math.min(implicitWidth, 120-Theme.space12)
                         text: slot.action ? slot.action.name || "" : ""
                         elide: Text.ElideRight
                         color: Theme.text
-                        font.family: Theme.fontSans; font.pixelSize: Theme.smallSize; font.weight: Font.Medium
+                        font.family: Theme.fontSans; font.pixelSize: root.overlayTextSize; font.weight: Font.Medium
                     }
                 }
             }
@@ -280,7 +282,7 @@ Item {
                 anchors.fill: parent; anchors.margins: 9
                 text: root.selectedName()
                 color: Theme.text
-                font.family: Theme.fontSans; font.pixelSize: text.length>16 ? Theme.smallSize : Theme.bodySize; font.weight: Font.Medium
+                font.family: Theme.fontSans; font.pixelSize: root.overlayTextSize; font.weight: Font.Medium
                 horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
                 opacity: root.effectiveSelection >= 0 ? 1 : 0
@@ -290,7 +292,7 @@ Item {
                 anchors.top: parent.bottom; anchors.topMargin: 10
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 300; color: Theme.dangerInk
-                font.family: Theme.fontSans; font.pixelSize: Theme.captionSize
+                font.family: Theme.fontSans; font.pixelSize: root.overlayTextSize
                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                 text: root.effectiveSelection >= 0 && root.actions[root.effectiveSelection] ? root.actions[root.effectiveSelection].unavailableReason || "" : ""
             }
@@ -305,7 +307,7 @@ Item {
                     text: root.deck && root.deck.name ? root.deck.name : ""
                     elide: Text.ElideRight
                     color: Theme.muted
-                    font.family: Theme.fontSans; font.pixelSize: Theme.captionSize; font.weight: Font.Medium
+                    font.family: Theme.fontSans; font.pixelSize: root.overlayTextSize; font.weight: Font.Medium
                 }
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter

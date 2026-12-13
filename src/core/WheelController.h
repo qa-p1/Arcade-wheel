@@ -131,6 +131,10 @@ public:
     Q_INVOKABLE void moveAction(const QString &deckId, int from, int to);
     Q_INVOKABLE QString actionUnavailableReason(const QVariantMap &action) const;
     Q_INVOKABLE void refreshApplications();
+    // {app id: rank 0-100} for the apps to suggest first in the picker (Control's usage and past picks),
+    // leaving out the apps already on `deckId`. Empty without Control and before the first pick.
+    Q_INVOKABLE QVariantMap applicationSuggestions(const QString &deckId, int limit = 6) const;
+    Q_INVOKABLE void notePickedApplication(const QString &id);
     Q_INVOKABLE void setPeerEnabled(const QString &app, bool enabled);
     Q_INVOKABLE void getArcadeApp(const QString &app);
     Q_INVOKABLE void cancelLinkJob(const QString &job);

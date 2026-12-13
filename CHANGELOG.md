@@ -7,7 +7,21 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [1.4.0] - 2026-12-11
 
+### Added
+- **The picker suggests apps for a slot.** Choosing an application for a slot lists a few Suggested apps first: the
+  ones you use most according to Arcade Control's search snapshot (Link 1.4), blended with the apps you picked in
+  Wheel before. Apps already on the deck are left out; without Control only your own picks count, and a search stays
+  alphabetical. Picks are kept in a small file next to the settings, halved every 14 days and capped at 200 apps.
+- **Open-to-first-frame timing.** Link's `status` and `--status` report `firstFrameMs` (`last`, `p95` and `samples`
+  over the last 20 opens), so slow opens on a machine can be checked.
+- **A welcome card and a What's new card.** A new install shows one welcome card in Settings; an update shows what
+  changed in 1.4 once. Either goes away with Got it.
+
 ### Changed
+- **Troubleshooting in the tray menu.** Restart Arcade Wheel moved into a Troubleshooting submenu, next to a new About
+  Arcade Wheel that opens Settings on About (Link 1.4 tray layout).
+- **Larger text on the wheel.** Slot labels, the hub's name, the deck name and unavailable reasons are 14 px, up from
+  11.5 to 13 px, and slot labels can be a little wider before they shorten.
 - **The targeted slot carries an accent ring.** The slot under the pointer takes the Arcade kit's soft accent with a
   2 px accent edge and a soft halo around it, and its glyph uses the kit's accent ink, so it reads clearly in light and
   dark. Every slot stays on the kit's panel surface with its 1 px line; a custom accent colour still applies.

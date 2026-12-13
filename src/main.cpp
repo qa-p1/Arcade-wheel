@@ -47,6 +47,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QStandardPaths>
 #include <QSystemTrayIcon>
+#include "core/FirstFrame.h"
 #include <QThread>
 #include <QTimer>
 #include <QTemporaryDir>
@@ -577,9 +578,18 @@ int main(int argc, char **argv)
     auto *wheelAction = menu.addAction(QStringLiteral("Open wheel"));
     QObject::connect(wheelAction, &QAction::triggered, &controller, &WheelController::showWheel);
     auto *openAction = menu.addAction(QStringLiteral("Settings"));
+    // Link 1.4 tray (SPEC §8.3): Restart and About live under Troubleshooting.
+    QMenu *troubleshooting = menu.addMenu(QStringLiteral("Troubleshooting"));
+    auto *restartAction = troubleshooting->addAction(QStringLiteral("Restart Arcade Wheel"));
+    auto *aboutAction = troubleshooting->addAction(QStringLiteral("About Arcade Wheel"));
     menu.addSeparator();
-    auto *restartAction = menu.addAction(QStringLiteral("Restart Arcade Wheel"));
     auto *quitAction = menu.addAction(QStringLiteral("Quit Arcade Wheel"));
+    QObject::connect(aboutAction, &QAction::triggered, &app, [&] {
+        showSettings();
+        // The About page is the last of Settings' pages.
+        if (settings && settings->rootObject())
+            QMetaObject::invokeMethod(settings->rootObject(), "showPage", Q_ARG(QVariant, QVariant(9)));
+    });
     QObject::connect(openAction, &QAction::triggered, &app, showSettings);
     QObject::connect(quitAction, &QAction::triggered, &app, &QCoreApplication::quit);
     QObject::connect(&controller, &WheelController::settingsRequested, &app, showSettings);
@@ -702,7 +712,8 @@ int main(int argc, char **argv)
                                              {QStringLiteral("surfaceVisible"), overlay.isVisible()},
                                              {QStringLiteral("selectedIndex"), controller.selectedIndex()},
                                              {QStringLiteral("deckIndex"), controller.currentDeckIndex()},
-                                             {QStringLiteral("error"), controller.lastError()}};
+                                             {QStringLiteral("error"), controller.lastError()},
+                                             {QStringLiteral("firstFrameMs"), FirstFrame::json()}};
                     socket->write(QJsonDocument(status).toJson(QJsonDocument::Compact) + '\n');
                 } else {
                     const bool ok = handleCommand(cmd, value);

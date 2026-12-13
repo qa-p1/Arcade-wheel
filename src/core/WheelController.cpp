@@ -4,6 +4,8 @@
 
 #include "core/IconTheme.h"
 #include "core/WheelLogic.h"
+#include "core/FirstFrame.h"
+#include "core/AppSuggestions.h"
 #include "link/WheelInvoke.h"
 
 #include <ArcadeInstall.h>
@@ -12,6 +14,10 @@
 #include <QClipboard>
 #include <QDir>
 #include <QFileInfo>
+#include <QDateTime>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
 #include <QCoreApplication>
 #include <QCursor>
@@ -179,6 +185,8 @@ void WheelController::setOverlayView(QQuickView *view)
     connect(view, &QQuickWindow::frameSwapped, this, [this] {
         if (!m_visible || !m_revealOnFrame) return;
         m_revealOnFrame = false;
+        // PERF-3: openOverlay() started the clock; this is the first frame of the shown wheel.
+        FirstFrame::record(m_openClock.elapsed());
         // Map the input surface before warping. A pre-map warp leaves Wayland
         // pointer focus on the underlying app until the next physical motion,
         // which also sends wheel events to that app.
@@ -734,6 +742,60 @@ void WheelController::refreshApplications()
     });
     m_dispatcher.setApplications(m_applications);
     emit applicationsChanged();
+}
+
+static QString pickerFrecencyPath(const QString &settingsPath)
+{
+    return QFileInfo(settingsPath).absoluteDir().filePath(QStringLiteral("picker-frecency.json"));
+}
+
+static QByteArray readSmallFile(const QString &path, qint64 limit)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > limit) return {};
+    return file.readAll();
+}
+
+QVariantMap WheelController::applicationSuggestions(const QString &deckId, int limit) const
+{
+    QStringList onDeck;
+    const int index = deckIndexById(deckId);
+    if (index >= 0)
+        for (const QJsonValue &value : decks().at(index).toObject().value(QStringLiteral("actions")).toArray()) {
+            const QJsonObject action = value.toObject();
+            if (action.value(QStringLiteral("type")).toString() == QLatin1String("application"))
+                onDeck.append(action.value(QStringLiteral("payload")).toObject().value(QStringLiteral("desktopId")).toString());
+        }
+    // Control's snapshot sits in the search folder next to Link's registry (Link 1.4).
+    QDir registry(m_dispatcher.arcade().locations().registry);
+    const QString searchDir = registry.cdUp() ? registry.filePath(QStringLiteral("search"))
+                                              : QDir(m_dispatcher.arcade().locations().registry).filePath(QStringLiteral("../search"));
+    const auto control = AppSuggestions::controlScores(
+        readSmallFile(QDir(searchDir).filePath(QStringLiteral("arcade.control.json")), 4 * 1024 * 1024), m_applications);
+    QSet<QString> installed;
+    for (const auto &app : m_applications) installed.insert(app.id);
+    auto picker = AppSuggestions::pickerScores(
+        QJsonDocument::fromJson(readSmallFile(pickerFrecencyPath(m_store.path()), 256 * 1024)).object(),
+        QDateTime::currentMSecsSinceEpoch());
+    for (auto it = picker.begin(); it != picker.end();)
+        it = installed.contains(it.key()) ? std::next(it) : picker.erase(it);
+    QVariantMap result;
+    const auto ranks = AppSuggestions::top(AppSuggestions::blend(control, picker), onDeck, std::clamp(limit, 0, 24));
+    for (auto it = ranks.cbegin(); it != ranks.cend(); ++it) result.insert(it.key(), it.value());
+    return result;
+}
+
+void WheelController::notePickedApplication(const QString &id)
+{
+    if (id.isEmpty()) return;
+    const QString path = pickerFrecencyPath(m_store.path());
+    const auto picks = AppSuggestions::notePick(QJsonDocument::fromJson(readSmallFile(path, 256 * 1024)).object(), id,
+                                                QDateTime::currentMSecsSinceEpoch());
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) return;
+    file.write(QJsonDocument(picks).toJson(QJsonDocument::Compact));
+    file.commit();
 }
 
 void WheelController::setPeerEnabled(const QString &app, bool enabled)

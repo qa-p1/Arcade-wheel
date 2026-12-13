@@ -22,9 +22,13 @@ The action picker can launch or focus an application, run a command with argumen
 
 What a system can run varies: macOS runs suspend (sleep), log out, restart, power off, screenshot and the three volume actions, and asks once for permission to control System Events; Windows has no desktop actions. Commands run as a program and argument list, not through a shell; use `sh -c` explicitly if a shell command is needed.
 
+When you fill a slot with an application, the picker lists a few **Suggested** apps first: the ones you use most according to Arcade Control (when it is installed), and the ones you picked before. Apps already on the deck are left out. Without Control the suggestions come from your own picks only, and a search always lists every match alphabetically.
+
 A slot whose application, provider or action is missing stays visible in Settings with its unavailable reason. Repair the slot or reconnect the provider to use it again.
 
 ## Invoke the wheel
+
+<p align="center"><img src="images/wheel-light.png" width="300" alt="The wheel in the light theme, the Terminal slot targeted with the accent ring"> <img src="images/wheel-dark.png" width="300" alt="The wheel in the dark theme, the Terminal slot targeted with the accent ring"></p>
 
 Hold the configured global trigger. The overlay opens on the screen containing the pointer and, on Hyprland, moves the pointer to the wheel center. Move toward a slice to select its action; the selected name appears in the hub. Release the trigger to run it. Releasing in the center cancels. Right-click or **Escape** cancels the overlay. Scroll to change decks while holding.
 
@@ -48,7 +52,7 @@ Other apps can offer a saved action to Wheel. Wheel opens a draft in Settings; c
 
 **Settings → Appearance** changes wheel size, scale, center size, card size, labels, opacity, dimming, animation and reduced motion. The preview updates as you adjust values. **Settings → Behaviour** controls the center dead zone, selection sensitivity, scroll cooldown, deck wrapping, scroll direction and focusing an already-running app.
 
-**Settings → General** can enable start at login and notifications. Settings are written to a versioned JSON config and apply while Wheel is running. Use the General page to import or export that config. The tray menu can reopen Wheel or Settings, restart the app, or quit it.
+**Settings → General** can enable start at login and notifications. Settings are written to a versioned JSON config and apply while Wheel is running. Use the General page to import or export that config. The tray menu can reopen Wheel or Settings or quit it; **Troubleshooting** in the same menu restarts Wheel or opens About.
 
 ## Use Wheel on different desktops
 

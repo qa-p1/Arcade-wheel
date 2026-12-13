@@ -469,6 +469,10 @@ QJsonObject ConfigStore::load(const QVector<DiscoveredApplication> &applications
     }
     if (!QFileInfo::exists(m_path)) {
         auto config = defaults(applications);
+        // A new install shows the one-card welcome; a settings file from before has no key and gets What's new instead.
+        auto general = config.value(QStringLiteral("general")).toObject();
+        general.insert(QStringLiteral("welcomeSeen"), false);
+        config.insert(QStringLiteral("general"), general);
         save(config, error);
         return config;
     }

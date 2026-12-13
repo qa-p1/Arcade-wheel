@@ -11,6 +11,7 @@
 #include <QQuickView>
 #include <QtTest>
 #include <QtQml/qqmlextensionplugin.h>
+#include <functional>
 #include <memory>
 
 Q_IMPORT_QML_PLUGIN(ArcadePlugin)
@@ -138,6 +139,26 @@ private slots:
         QVERIFY(child(m_wheel, QStringLiteral("accentRing-2")));
         QTRY_VERIFY_WITH_TIMEOUT(child(m_wheel, QStringLiteral("accentRing-4"))->isVisible(), 200);
         QTRY_VERIFY_WITH_TIMEOUT(!child(m_wheel, QStringLiteral("accentRing-2"))->isVisible(), 200);
+    }
+    // Every line of text on the overlay is 14 px or more (premium plan), with labels on.
+    void overlayTextIsFourteenPixelsOrMore()
+    {
+        LOAD_WHEEL(true);
+        m_wheel->setProperty("appearance", QVariantMap{{QStringLiteral("labels"), true}});
+        m_wheel->setProperty("opened", true);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(8), 200);
+        int texts = 0;
+        std::function<void(QQuickItem *)> visit = [&](QQuickItem *item) {
+            if (QByteArray(item->metaObject()->className()).startsWith("QQuickText")) {
+                const QFont font = item->property("font").value<QFont>();
+                ++texts;
+                QVERIFY2(font.pixelSize() >= 14 || font.pointSizeF() * 96.0 / 72.0 >= 14,
+                         qPrintable(item->property("text").toString() + QStringLiteral(": ") + QString::number(font.pixelSize())));
+            }
+            for (auto *childItem : item->childItems()) visit(childItem);
+        };
+        visit(m_wheel);
+        QVERIFY(texts > 0);
     }
     // Petals sit on the kit's panel surface and the hub on its sunken surface in
     // both themes (no light glossy style), with Wheel's accent. Set

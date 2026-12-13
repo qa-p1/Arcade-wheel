@@ -1,5 +1,6 @@
 #include "link/AppMetadata.h"
 #include "link/WheelLink.h"
+#include "core/FirstFrame.h"
 #include "providers/ArcadeLinkProvider.h"
 #include "core/WheelPaths.h"
 
@@ -277,7 +278,9 @@ void WheelLink::apply(const QJsonObject &next)
         if (enabled && !state->server) {
             state->server = std::make_unique<Server>(Ids::Wheel, version, loc);
             state->server->describe = [] { return WheelLink::actions(); };
-            state->server->status = [startMode] { return QJsonObject{{"mode", startMode}}; };
+            state->server->status = [startMode] {
+                return QJsonObject{{"mode", startMode}, {"firstFrameMs", FirstFrame::json()}};
+            };
             state->server->trayState = [state] { return state->tray; };
             state->server->settings = [this](const QJsonObject &, const Responder &r) {
                 QMetaObject::invokeMethod(this, [this, r] {

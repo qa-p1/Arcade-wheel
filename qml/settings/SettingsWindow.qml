@@ -159,6 +159,18 @@ Rectangle {
         ]
     }
 
+    readonly property var whatsNew: ({
+        minor: "1.4",
+        text: "The slot you aim at carries an accent ring, the wheel opens in 150 ms, the picker suggests the apps you use most, and the wheel's text is easier to read."
+    })
+    readonly property var general: root.controller.config.general || ({})
+    readonly property bool welcomeVisible: general.welcomeSeen === false
+    readonly property bool whatsNewVisible: (general.whatsNewSeen || "") !== whatsNew.minor
+    function dismissIntro() {
+        root.controller.updateSetting("general", "welcomeSeen", true)
+        root.controller.updateSetting("general", "whatsNewSeen", whatsNew.minor)
+    }
+
     Loader {
         id: pageLoader
         objectName: "pageLoader"
@@ -189,6 +201,24 @@ Rectangle {
             width: Math.min(page.maxWidth, page.width - Theme.space32 * 2)
             spacing: Theme.space32
             PageHead { id: head; width: parent.width; title: page.title; subtitle: page.subtitle }
+            // A new install gets one welcome card; an update gets one What's new card. Each goes once dismissed.
+            Notice {
+                objectName: "welcomeCard"
+                visible: root.welcomeVisible
+                width: parent.width
+                title: "Welcome to Arcade Wheel"
+                text: "Hold " + (root.controller.config.trigger.shortcut || "F8") + " anywhere, move toward a slot and let go to run it. "
+                      + "Fill your slots under Your wheel."
+                Button { text: "Got it"; onClicked: root.dismissIntro() }
+            }
+            Notice {
+                objectName: "whatsNewCard"
+                visible: !root.welcomeVisible && root.whatsNewVisible
+                width: parent.width
+                title: "What's new in Arcade Wheel " + root.whatsNew.minor
+                text: root.whatsNew.text
+                Button { text: "Got it"; onClicked: root.dismissIntro() }
+            }
         }
     }
 

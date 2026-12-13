@@ -747,12 +747,20 @@ private slots:
             QCOMPARE(controller.peerDisplayName("unknown.caller"), QStringLiteral("unknown.caller"));
             const int registrations = backend.configures;
             QVERIFY(!controller.applyShortcut("Ctrl+Alt+Space", false));
-            QCOMPARE(controller.shortcutConflict(), QStringLiteral("Used by Arcade Box"));
+            QCOMPARE(controller.shortcutConflict(), QStringLiteral("Arcade Box already uses Ctrl+Alt+Space."));
             QVERIFY(controller.shortcutPeerConflict());
+            // Link 1.4 (SPEC 8.5): a peer's chord can be taken from it.
+            QVERIFY(controller.shortcutCanOverwrite());
+            QCOMPARE(controller.shortcutOverwriteLabel(), QStringLiteral("Take it from Box"));
             QCOMPARE(backend.configures, registrations);
             QCOMPARE(controller.config().value("trigger").toMap().value("shortcut").toString(), QStringLiteral("F8"));
             QVERIFY(controller.applyShortcut("Ctrl+Alt+Space", true));
             QCOMPARE(controller.config().value("trigger").toMap().value("shortcut").toString(), QStringLiteral("Ctrl+Alt+Space"));
+            // An empty app.shortcuts.set (another app took it): no trigger, and "none" is kept.
+            const int beforeClear = backend.configures;
+            QVERIFY(controller.clearShortcut());
+            QVERIFY(controller.config().value("trigger").toMap().value("shortcut").toString().isEmpty());
+            QVERIFY(backend.configures > beforeClear);
         }
         qputenv("ARCADE_HOME", previous);
     }

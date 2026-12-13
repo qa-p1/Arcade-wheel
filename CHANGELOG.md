@@ -30,6 +30,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
   highlight follows the pointer in 80 ms, the centre opens with the ring and presses to 97 %. Motion follows the
   Arcade suite's shared timings; Reduce motion and the animation speed setting still apply, and the hold-and-release
   gesture never waits for an animation.
+- **Arcade Link 1.4.** The vendored Qt module, design kit and shared tools are Link 1.4's.
+
+### Fixed
+- **The trigger recorder takes any chord and says who has it.** On Windows it hears Win combinations, Print and chords
+  another program already holds (Link 1.4's recorder). A chord another Arcade app uses shows "Arcade Find already uses
+  Ctrl+Alt+F" with **Take it from Find**, which clears it there and binds it to the wheel; a chord the system uses
+  offers **Use anyway**. Punctuation and Link's key names (BracketLeft, VolumeMute) bind on Windows.
+- **Another Arcade app can take Wheel's trigger.** An empty `app.shortcuts.set` clears it (SPEC 8.5): Wheel lets the
+  chord go, keeps no trigger ("No global shortcut", "No shortcut set" in the sidebar) and lists the trigger with an
+  empty accelerator. Settings can clear it too (Backspace while recording).
+- **Setting the trigger over Link no longer returns a failure hint** when the trigger was bound.
 
 ## [1.3.0] - 2026-12-11
 

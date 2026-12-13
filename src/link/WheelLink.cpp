@@ -237,7 +237,8 @@ QJsonObject WheelLink::manifest(const QJsonObject &config, const QString &versio
     QJsonArray shortcuts;
     const QString trigger = config.value(QStringLiteral("trigger")).toObject().value(QStringLiteral("shortcut")).toString();
     const QString accelerator = canonicalTrigger(trigger);
-    if (!accelerator.isEmpty())
+    // SPEC 8.5: a cleared trigger stays listed with an empty accelerator (a mouse trigger has no chord to list).
+    if (!accelerator.isEmpty() || trigger.trimmed().isEmpty())
         shortcuts.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("trigger")}, {QStringLiteral("accelerator"), accelerator}});
     QJsonArray protocol;
     for (int p : supportedProtocols()) protocol.append(p);
@@ -318,6 +319,21 @@ void WheelLink::apply(const QJsonObject &next)
                 const QString accelerator = Accelerator::normalize(params.value("accelerator").toString(), &error);
                 if (params.value("id").toString() != u"trigger") {
                     r.fail(Error::make("unavailable", "No such global shortcut."));
+                    return;
+                }
+                if (params.value("accelerator").toString().trimmed().isEmpty()) {
+                    // Link 1.4 (SPEC 8.5): another app took the chord; let it go and keep "none".
+                    QMetaObject::invokeMethod(this, [this, r] {
+                        if (!m_controller) {
+                            respond(r, [](const Responder &reply) { reply.fail(Error::make("not_running", {})); });
+                            return;
+                        }
+                        const bool cleared = m_controller->clearShortcut();
+                        respond(r, [cleared](const Responder &reply) {
+                            if (cleared) reply.done(QJsonObject{{"applied", true}, {"via", "native"}});
+                            else reply.fail(Error::make("internal", QStringLiteral("Couldn't save the trigger.")));
+                        });
+                    });
                     return;
                 }
                 if (accelerator.isEmpty() || accelerator.contains(' ')) {

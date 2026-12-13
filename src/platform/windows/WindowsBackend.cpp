@@ -1,3 +1,4 @@
+#include <ArcadeHotkeys.h>
 #include "WindowsBackend.h"
 #include "core/WheelPaths.h"
 #include "install/AppInstaller.h"
@@ -355,7 +356,8 @@ UINT keyVirtualKey(const QString &name)
         if (translated != -1)
             return static_cast<UINT>(translated & 0xff);
     }
-    return 0;
+    // Link's canonical names (BracketLeft, VolumeMute, Code200…) as the Windows recorder writes them.
+    return static_cast<UINT>(ArcadeLink::Hotkeys::windowsVkOf(key));
 }
 
 struct ParsedTrigger {
@@ -901,7 +903,8 @@ QString WindowsBackend::name() const
 
 QJsonObject WindowsBackend::shortcutRegistration() const
 {
-    return {{"applied", m_hookThreadId != 0}, {"via", "native"}, {"hint", "Could not register the global keyboard trigger. Choose another shortcut."}};
+    if (m_hookThreadId != 0) return {{"applied", true}, {"via", "native"}};
+    return {{"applied", false}, {"via", "native"}, {"hint", "Could not register the global keyboard trigger. Choose another shortcut."}};
 }
 
 QString WindowsBackend::shortcutValidationError(const QString &shortcut) const
@@ -917,6 +920,11 @@ void WindowsBackend::configureTrigger(const QJsonObject &trigger)
     if (m_triggerDown.exchange(false, std::memory_order_acq_rel))
         QMetaObject::invokeMethod(this, [this] { emit triggerCancelled(); }, Qt::QueuedConnection);
 
+    // Link 1.4 (SPEC 8.5): an empty shortcut is no trigger (another Arcade app took it, or it was cleared).
+    if (trigger.contains(QStringLiteral("shortcut")) && trigger.value(QStringLiteral("shortcut")).toString().trimmed().isEmpty()) {
+        emit triggerStatusChanged(QStringLiteral("No global shortcut"));
+        return;
+    }
     const ParsedTrigger parsed = parseTrigger(trigger);
     if (!parsed.error.isEmpty()) {
         emit triggerStatusChanged(parsed.error);

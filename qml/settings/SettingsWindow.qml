@@ -144,7 +144,9 @@ Rectangle {
                     spacing: Theme.space8
                     Dot { anchors.verticalCenter: parent.verticalCenter; tone: root.triggerReady ? "ok" : "warn" }
                     Label {
-                        text: root.triggerReady ? "Ready in background" : "Shortcut needs attention"
+                        // "No shortcut set" after another Arcade app took the trigger (or it was cleared).
+                        text: root.triggerReady ? "Ready in background"
+                              : root.controller.triggerStatus === "No global shortcut" ? "No shortcut set" : "Shortcut needs attention"
                         kind: "caption"
                         color: root.triggerReady ? Theme.okInk : Theme.warnInk
                     }
@@ -302,20 +304,39 @@ Rectangle {
                         objectName: "shortcutRecorder"
                         sequence: root.controller.shortcutForKit(root.controller.config.trigger.shortcut)
                         defaultSequence: "F8"
+                        allowEmpty: true
+                        // Link 1.4 (SPEC 8.5): "Arcade Find already uses F8." with Take it from Find, or Use anyway.
                         conflict: root.controller.shortcutConflict
+                        canOverwrite: root.controller.shortcutCanOverwrite
+                        overwriteLabel: root.controller.shortcutOverwriteLabel
+                        held: root.controller.hotkeyHeld
                         note: root.controller.triggerStatus
                         property string candidate: ""
                         // The trigger stays off while a key is being recorded,
-                        // so pressing it here never opens the wheel.
-                        onRecordingChanged: root.controller.setShortcutRecording(recording)
-                        Component.onDestruction: root.controller.setShortcutRecording(false)
-                        onCaptured: sequence => {
-                            recorder.candidate = root.controller.shortcutFromKit(sequence);
+                        // so pressing it here never opens the wheel. On Windows
+                        // Link's hook hears Win combinations and held chords.
+                        onRecordingChanged: {
+                            root.controller.setShortcutRecording(recording);
+                            if (recording) root.controller.startHotkeyRecording();
+                            else root.controller.stopHotkeyRecording();
+                        }
+                        Component.onDestruction: { root.controller.stopHotkeyRecording(); root.controller.setShortcutRecording(false) }
+                        function propose(sequence, canonical) {
+                            recorder.candidate = canonical ? root.controller.shortcutFromAccelerator(sequence) : root.controller.shortcutFromKit(sequence);
                             if (recorder.candidate.length) root.controller.applyShortcut(recorder.candidate, false);
                         }
-                        onResetRequested: root.controller.applyShortcut("F8", false)
-                        onUseAnyway: if (recorder.candidate.length) root.controller.applyShortcut(recorder.candidate, true)
+                        onCaptured: sequence => propose(sequence, false)
+                        onCleared: root.controller.clearShortcut()
+                        onResetRequested: { recorder.candidate = "F8"; root.controller.applyShortcut("F8", false) }
+                        onOverwrite: if (recorder.candidate.length) root.controller.overwriteShortcut(recorder.candidate)
                         onChooseAnother: recording = true
+                        Connections {
+                            target: root.controller
+                            function onHotkeyRecorded(sequence) { recorder.recording = false; recorder.propose(sequence, true) }
+                            function onHotkeyCancelled() { recorder.recording = false }
+                            function onHotkeyCleared() { recorder.recording = false; root.controller.clearShortcut() }
+                            function onHotkeyInvalid(reason) { recorder.error = reason }
+                        }
                     }
                 }
                 WheelSlider {

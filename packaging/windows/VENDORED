@@ -1,6 +1,6 @@
-Arcade Link shared assets (pinned to v1.1.1, the tag src/link comes from).
+Arcade Link shared assets (pinned to Link 1.4.0 at commit 1389534, before its tag; src/link comes from the same commit).
 Repository: https://github.com/qa-p1/Arcade-link
-Commit: d04f3ca33c01e31727a829afb54f2fbc1bb03e74
+Commit: 1389534d65c8a9b1465cb718bf8161345648ae55
 License: MIT OR Apache-2.0 (declared by the released Link bundle).
 
 SHA-256:

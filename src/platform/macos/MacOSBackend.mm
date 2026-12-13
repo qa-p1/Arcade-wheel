@@ -116,6 +116,11 @@ void MacOSBackend::configureTrigger(const QJsonObject &trigger)
         return;
     }
     const QString shortcut = trigger.value(QStringLiteral("shortcut")).toString();
+    // Link 1.4 (SPEC 8.5): an empty shortcut is no trigger (another Arcade app took it, or it was cleared).
+    if (shortcut.trimmed().isEmpty()) {
+        emit triggerStatusChanged(QStringLiteral("No global shortcut"));
+        return;
+    }
     const QString error = shortcutValidationError(shortcut);
     if (!error.isEmpty()) {
         emit triggerStatusChanged(error);

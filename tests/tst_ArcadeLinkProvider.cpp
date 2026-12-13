@@ -100,7 +100,7 @@ private slots:
         QTRY_VERIFY(changed.count() >= 2);
         QVERIFY(provider.tools().isEmpty());
         QCOMPARE(provider.unavailableReason(slot(Ids::Box, "box.open")), QStringLiteral("Arcade Box isn't installed."));
-        QCOMPARE(provider.connectedApps().size(), 7);
+        QCOMPARE(provider.connectedApps().size(), 8); // Link 1.4 lists Arcade Control too
         bool shelfListed = false, findListed = false;
         for (const auto &row : provider.connectedApps()) {
             const auto map = row.toMap();

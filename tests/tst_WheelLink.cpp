@@ -126,7 +126,8 @@ private slots:
                 status = client->call("app.status", {}, &error).toObject();
                 menu = client->menu(&error);
                 if (!client->settings(&error)) return;
-                rebound = client->shortcutsSet("trigger", "Alt+Control+Space", &error);
+                // Not Ctrl+Alt+Space: macOS keeps Option+Command+Space for Finder search.
+                rebound = client->shortcutsSet("trigger", "Alt+Control+K", &error);
                 if (error.isError()) return;
                 outputs = client->settingsExport(&error);
                 if (error.isError()) return;
@@ -151,7 +152,7 @@ private slots:
             QTRY_VERIFY([&] {
                 QFile file(link.locations().manifestPath(Ids::Wheel));
                 if (!file.open(QIODevice::ReadOnly)) return false;
-                return QJsonDocument::fromJson(file.readAll()).object().value("shortcuts").toArray().first().toObject().value("accelerator").toString() == u"Ctrl+Alt+Space";
+                return QJsonDocument::fromJson(file.readAll()).object().value("shortcuts").toArray().first().toObject().value("accelerator").toString() == u"Ctrl+Alt+K";
             }());
             const auto saved = controller.config();
             onWorker([&] {

@@ -723,12 +723,13 @@ private slots:
             QCOMPARE(backend.configured.value("shortcut").toString(), QString("Volume Mute"));
             QVERIFY(backend.configured.value("overrideConflict").toBool());
             QCOMPARE(backend.configured.value("holdThresholdMs").toInt(), 120);
-            QVERIFY(controller.applyShortcut("Ctrl+Down", false));
+            // No system shortcut on any desktop (macOS keeps Ctrl+Down, read as Command+Down, for itself).
+            QVERIFY(controller.applyShortcut("Ctrl+Alt+K", false));
         }
         ControllerBackend backend;
         WheelController controller(&backend, nullptr, path);
         controller.initialize();
-        QCOMPARE(backend.configured.value("shortcut").toString(), QString("Ctrl+Down"));
+        QCOMPARE(backend.configured.value("shortcut").toString(), QString("Ctrl+Alt+K"));
         QVERIFY(!backend.configured.value("overrideConflict").toBool());
     }
     void registryShortcutWarningKeepsTheSavedShortcutUntilConfirmed()
@@ -747,7 +748,11 @@ private slots:
             QCOMPARE(controller.peerDisplayName("unknown.caller"), QStringLiteral("unknown.caller"));
             const int registrations = backend.configures;
             QVERIFY(!controller.applyShortcut("Ctrl+Alt+Space", false));
+#ifdef Q_OS_MACOS
+            QCOMPARE(controller.shortcutConflict(), QStringLiteral("Arcade Box already uses \u2303\u2325Space."));
+#else
             QCOMPARE(controller.shortcutConflict(), QStringLiteral("Arcade Box already uses Ctrl+Alt+Space."));
+#endif
             QVERIFY(controller.shortcutPeerConflict());
             // Link 1.4 (SPEC 8.5): a peer's chord can be taken from it.
             QVERIFY(controller.shortcutCanOverwrite());

@@ -209,7 +209,10 @@ Rectangle {
                 visible: root.welcomeVisible
                 width: parent.width
                 title: "Welcome to Arcade Wheel"
-                text: "Hold " + (root.controller.config.trigger.shortcut || "F8") + " anywhere, move toward a slot and let go to run it. "
+                // A cleared trigger has no key to name (F8 is only the default, not bound then).
+                text: (root.controller.config.trigger.shortcut
+                       ? "Hold " + root.controller.config.trigger.shortcut + " anywhere, move toward a slot and let go to run it. "
+                       : "Pick a key under Shortcuts, then hold it anywhere, move toward a slot and let go to run it. ")
                       + "Fill your slots under Your wheel."
                 Button { text: "Got it"; onClicked: root.dismissIntro() }
             }

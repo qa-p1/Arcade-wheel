@@ -168,6 +168,8 @@ public:
 
 signals:
     void hotkeyHeldChanged();
+    // Link 1.4: Wheel's own trigger fired (a hotkey, a desktop binding running --press, --show or --toggle).
+    void shortcutUsed();
     void hotkeyRecorded(QString sequence);
     void hotkeyInvalid(QString reason);
     void hotkeyCancelled();

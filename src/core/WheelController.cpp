@@ -280,6 +280,7 @@ QVariantList WheelController::applications() const
 void WheelController::pressTrigger()
 {
     if (m_pressed || m_recordingShortcut) return;
+    emit shortcutUsed();
     if (m_visible) cancelTrigger();
     m_mode = Mode::Hold;
     m_pressed = true;

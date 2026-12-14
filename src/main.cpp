@@ -665,6 +665,8 @@ int main(int argc, char **argv)
 
     const auto handleCommand = [&](const QString &raw, const QString &value = QString()) {
         const QString cmd = raw.trimmed();
+        // --show and --toggle are what a desktop binding of the trigger runs (--press reports it itself).
+        if (cmd == QStringLiteral("--show") || cmd == QStringLiteral("--toggle")) emit controller.shortcutUsed();
         if (cmd == QStringLiteral("--show")) controller.showWheel();
         else if (cmd == QStringLiteral("--press")) controller.pressTrigger();
         else if (cmd == QStringLiteral("--release")) controller.releaseTrigger();

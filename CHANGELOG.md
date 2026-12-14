@@ -14,6 +14,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   alphabetical. Picks are kept in a small file next to the settings, halved every 14 days and capped at 200 apps.
 - **Open-to-first-frame timing.** Link's `status` and `--status` report `firstFrameMs` (`last`, `p95` and `samples`
   over the last 20 opens), so slow opens on a machine can be checked.
+- **Wheel says when its trigger is used (Link 1.4).** Pressing the trigger, or a desktop binding that runs
+  `arcade-wheel --press`, `--show` or `--toggle`, sends `shortcut.used` to apps that listen (Tools' first-run tour
+  confirms the key with it). The manifest lists the event.
 - **A welcome card and a What's new card.** A new install shows one welcome card in Settings; an update shows what
   changed in 1.4 once. Either goes away with Got it.
 

@@ -166,6 +166,14 @@ void WheelLink::setController(WheelController *controller)
             }
         m_busy.store(busy);
     };
+    // Link 1.4: tell app.event subscribers (Tools' tour) on the I/O worker, which owns the server.
+    connect(controller, &WheelController::shortcutUsed, this, [this] {
+        const auto state = m_presence;
+        if (m_ioWorker)
+            QMetaObject::invokeMethod(m_ioWorker, [state] {
+                if (state->server) state->server->publishShortcutUsed(QStringLiteral("trigger"));
+            });
+    });
     connect(controller, &WheelController::linkJobsChanged, this, updateBusy);
     connect(controller, &WheelController::linkDraftChanged, this, updateBusy);
     m_addCancelTimer.setInterval(100);
@@ -250,6 +258,8 @@ QJsonObject WheelLink::manifest(const QJsonObject &config, const QString &versio
             {QStringLiteral("executable"), executablePath()},
             {QStringLiteral("launch"), QJsonObject{{QStringLiteral("background"), QJsonArray{QStringLiteral("--background")}}}},
             {QStringLiteral("shortcuts"), shortcuts},
+            {QStringLiteral("events"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("shortcut.used")},
+                                                              {QStringLiteral("title"), AppMetadata::appName(Ids::Wheel) + QStringLiteral(" shortcut pressed")}}}},
             {QStringLiteral("menu"), menuItems()},
             {QStringLiteral("logs"), WheelPaths::logsDir()},
             {QStringLiteral("install"), AppInstaller::installMethod()},

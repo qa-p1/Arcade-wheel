@@ -1,4 +1,5 @@
 #include "core/WheelController.h"
+#include <ArcadeSound.h>
 #include <QGuiApplication>
 #include <QFile>
 #include <QDir>
@@ -153,6 +154,49 @@ private slots:
         controller.releaseTrigger();
         QTRY_COMPARE(backend.systemActions, QStringList{"test:warp"});
         QCOMPARE(backend.moves.last(), QPointF(9, 9));
+    }
+    // ---- Sounds (Link SPEC §8.8) --------------------------------------------
+
+    void soundsFollowTheWheel()
+    {
+        struct Record : ArcadeLink::SoundOutput {
+            QStringList *clips;
+            explicit Record(QStringList *c) : clips(c) {}
+            void play(const QString &clip, const QByteArray &, double) override { clips->append(clip); }
+        };
+        QTemporaryDir dir;
+        QStringList clips;
+        ArcadeLink::ArcadeSound player(QStringLiteral("arcade.wheel"), ArcadeLink::Locations::under(dir.filePath("link")),
+                                       std::make_unique<Record>(&clips), -5000, [] { return ArcadeLink::OsSoundGates{}; });
+        ControllerBackend backend;
+        backend.cursor = {400, 300};
+        WheelController controller(&backend, nullptr, dir.filePath("config.json"));
+        controller.initialize();
+        controller.setSoundPlayer(&player);
+        const QString deck = controller.currentDeck().value("id").toString();
+        QVERIFY(controller.setAction(deck, 0, {{"type", "system"}, {"name", "Warp"}, {"payload", QVariantMap{{"id", "test:warp"}}}}));
+        QQuickView view;
+        controller.setOverlayView(&view);
+        controller.pressTrigger();
+        QTRY_VERIFY(controller.overlayVisible());
+        QTest::qWait(70);
+        controller.pointerMoved(controller.visualCenterX() + 160, controller.visualCenterY());
+        QVERIFY(controller.selectedIndex() > 0);
+        QTest::qWait(70);
+        controller.pointerMoved(controller.visualCenterX(), controller.visualCenterY() - 160);
+        QCOMPARE(controller.selectedIndex(), 0);
+        QTest::qWait(70);
+        controller.releaseTrigger();
+        QCOMPARE(clips, (QStringList{"open", "tick", "tick", "select"}));
+
+        // Released in the middle: the wheel closes with no action.
+        clips.clear();
+        QTest::qWait(70);
+        controller.pressTrigger();
+        QTRY_VERIFY(controller.overlayVisible());
+        QTest::qWait(70);
+        controller.releaseTrigger();
+        QCOMPARE(clips, (QStringList{"open", "close"}));
     }
     void aWheelThatNeverMovedThePointerRestoresNothing()
     {

@@ -186,6 +186,12 @@ void WheelController::initialize()
     emit currentDeckChanged();
 }
 
+void WheelController::setSoundPlayer(ArcadeLink::ArcadeSound *player)
+{
+    m_sounds.setPlayer(player);
+    m_sounds.apply(m_config.value(QStringLiteral("sound")).toObject());
+}
+
 void WheelController::setOverlayView(QQuickView *view)
 {
     m_overlay = view;
@@ -348,6 +354,7 @@ void WheelController::executeSelection(int index)
 {
     const auto actions = deckAt(m_deckIndex).value(QStringLiteral("actions")).toArray();
     const QJsonObject action = index >= 0 && index < actions.size() ? actions.at(index).toObject() : QJsonObject{};
+    m_sounds.released(WheelSounds::releaseFor(index, action, action.isEmpty() ? QString() : m_dispatcher.unavailableReason(action)));
     if (action.value("type").toString() == "arcade" && !m_dispatcher.unavailableReason(action).isEmpty()) {
         hideOverlay();
         return;
@@ -427,6 +434,7 @@ void WheelController::openOverlay()
     if (!m_overlay->isVisible()) m_overlay->show();
     emit overlayVisibleChanged();
     m_overlay->requestUpdate();
+    if (m_mode != Mode::Preview) m_sounds.opened();
 }
 
 void WheelController::updateOverlayGeometry()
@@ -477,6 +485,7 @@ void WheelController::setSelectedIndex(int index)
     if (m_selectedIndex == index) return;
     m_selectedIndex = index;
     emit selectedIndexChanged();
+    if (m_visible && m_mode != Mode::Preview) m_sounds.hovered(index);
 }
 
 void WheelController::pointerMoved(qreal localX, qreal localY)
@@ -511,6 +520,7 @@ void WheelController::scrollDeck(int steps)
     cancelCenterGesture();
     m_deckIndex = next;
     emit currentDeckChanged();
+    m_sounds.deckChanged();
     pointerMoved(m_lastPointer.x(), m_lastPointer.y());
 }
 
@@ -519,7 +529,10 @@ void WheelController::selectDeck(int index)
     if (index < 0 || index >= deckCount() || index == m_deckIndex) return;
     m_deckIndex = index;
     emit currentDeckChanged();
-    if (m_visible) pointerMoved(m_lastPointer.x(), m_lastPointer.y());
+    if (m_visible) {
+        m_sounds.deckChanged();
+        pointerMoved(m_lastPointer.x(), m_lastPointer.y());
+    }
 }
 
 bool WheelController::commit(QJsonObject updated, bool triggerChanged, Persist persist)
@@ -550,6 +563,7 @@ bool WheelController::commit(QJsonObject updated, bool triggerChanged, Persist p
     m_config = updated;
     m_deckIndex = std::clamp(m_deckIndex, 0, std::max(0, deckCount() - 1));
     m_dispatcher.arcade().apply(m_config.value("link").toObject());
+    m_sounds.apply(m_config.value(QStringLiteral("sound")).toObject());
     if (triggerChanged) m_backend->configureTrigger(m_config.value(QStringLiteral("trigger")).toObject());
     emit configChanged();
     emit currentDeckChanged();
@@ -560,7 +574,8 @@ void WheelController::updateSetting(const QString &section, const QString &key, 
 {
     if (section != QStringLiteral("general") && section != QStringLiteral("trigger") &&
         section != QStringLiteral("appearance") && section != QStringLiteral("behaviour") &&
-        section != QStringLiteral("centerGestures") && section != QStringLiteral("link")) return;
+        section != QStringLiteral("centerGestures") && section != QStringLiteral("link") &&
+        section != QStringLiteral("sound")) return;
     if (key.isEmpty()) return;
     const bool loginSetting = section == QStringLiteral("general") && key == QStringLiteral("startOnLogin");
     const bool wasStartingOnLogin = loginSetting && m_backend->startOnLogin();
@@ -573,7 +588,11 @@ void WheelController::updateSetting(const QString &section, const QString &key, 
     }
     auto updated = m_config;
     auto object = updated.value(section).toObject();
-    object.insert(key, QJsonValue::fromVariant(value));
+    // Sounds: "same" (or nothing) follows the setting for all Arcade apps.
+    if (section == QStringLiteral("sound") && (!value.isValid() || value.isNull() || value == QVariant(QStringLiteral("same"))))
+        object.remove(key);
+    else
+        object.insert(key, QJsonValue::fromVariant(value));
     updated.insert(section, object);
     // Hold timing is local to the controller; changing it must not tear down
     // the global shortcut while the slider is moving.

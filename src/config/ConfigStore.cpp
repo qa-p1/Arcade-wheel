@@ -334,6 +334,8 @@ QJsonObject ConfigStore::defaults(const QVector<DiscoveredApplication> &applicat
                                                       {QStringLiteral("scrollCooldownMs"), 110},
                                                       {QStringLiteral("scrollReverse"), false},
                                                       {QStringLiteral("focusExisting"), true}}},
+            // Sounds: empty follows "Sounds for all Arcade apps" in Arcade Tools.
+            {QStringLiteral("sound"), QJsonObject{}},
             {QStringLiteral("centerGestures"), QJsonObject{
                                                    {QStringLiteral("clickIntervalMs"), 280},
                                                    {QStringLiteral("longPressMs"), 500},
@@ -454,6 +456,16 @@ QJsonObject ConfigStore::normalize(QJsonObject config, QString *error)
         gestures.insert(key, group);
     }
     config.insert("centerGestures", gestures);
+    {
+        // Sounds (Link SPEC §8.8): a missing key follows all Arcade apps, so only valid values stay.
+        const auto in = config.value(QStringLiteral("sound")).toObject();
+        QJsonObject sound;
+        for (const QString &key : {QStringLiteral("enabled"), QStringLiteral("frequent"), QStringLiteral("pitch")})
+            if (in.value(key).isBool()) sound.insert(key, in.value(key));
+        if (in.value(QStringLiteral("volume")).isDouble())
+            sound.insert(QStringLiteral("volume"), std::clamp(in.value(QStringLiteral("volume")).toInt(), 0, 100));
+        config.insert(QStringLiteral("sound"), sound);
+    }
     config.insert(QStringLiteral("schemaVersion"), SchemaVersion);
     return config;
 }

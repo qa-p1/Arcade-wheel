@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/qa-p1/Arcade-Link",
-  "arcadeLink": "v1.5.0 unreleased (feat/sounds 6e84598, protocol 1)",
-  "commit": "6e845987d10c0d62e0ba1d54b65fa3f5b902476f",
+  "arcadeLink": "v1.5.0 unreleased (feat/sounds 6ac6b50, protocol 1)",
+  "commit": "6ac6b50faa00149b79ad8852aafd754df608674a",
   "license": "MIT OR Apache-2.0",
   "files": {
     "Cargo.toml": "fc7d3531882d5e38ee3a2003da15a585de93c1c5e34a55f5e3f939e0210c1a26",
@@ -171,6 +171,7 @@
     "spec/vectors/receipts.json": "aebde82ca97adebe6c4fdd5d0dea338d1134db5ccddf0678ec4cb6d836f94198",
     "spec/vectors/search.json": "b0d7b1e33886ac11bf02c2df7084fedc10d7ea5c2e90429861764520edde3818",
     "spec/vectors/shortcuts.json": "2691d5b60314b7060bac5c219ada25edbfdc30829ea8a22d7496714afe2d4cc5",
+    "spec/vectors/sound.json": "9ea7e615af587dd149ae7960a36d147aff24a90f2d4072649d4264bed66fd830",
     "spec/vectors/trayhost.json": "4e1ce6155a2fbff13cfb5878ed66ee691843ecc36b631693914d5d893b2e8204",
     "spec/vectors/windows-path-identity.json": "9fa16ad02ab723bb536201b4fd9307d1926485e700595301969fd8d5292f5028",
     "spec/vectors/wire.json": "abe417d8142eecda655f9f94303b0f681c4a86bfd84a9ff0adaa1944183c20c5",

@@ -5,7 +5,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.4.0] - 2026-12-11
+## [1.4.0] - 2026-12-15
 
 ### Added
 - **The picker suggests apps for a slot.** Choosing an application for a slot lists a few Suggested apps first: the
@@ -44,6 +44,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   chord go, keeps no trigger ("No global shortcut", "No shortcut set" in the sidebar) and lists the trigger with an
   empty accelerator. Settings can clear it too (Backspace while recording).
 - **Setting the trigger over Link no longer returns a failure hint** when the trigger was bound.
+- **Take it from <App> works on desktops without Hyprland.** Apps there answer a cleared shortcut with "bind it
+  yourself" (`via: manual`), which Link before 1.4.0 read as a refusal, so the wheel said the other app hadn't let go
+  when it had (Arcade Link v1.4.0).
 
 ## [1.3.0] - 2026-12-11
 

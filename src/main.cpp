@@ -8,6 +8,7 @@
 #include "link/WheelLink.h"
 #include "link/qt/ArcadeLink.h"
 #include "link/qt/ArcadeTrayHost.h"
+#include "link/qt/ArcadeSound.h"
 #include "install/AppInstaller.h"
 #ifdef Q_OS_WIN
 #include "platform/windows/WindowsBackend.h"
@@ -405,9 +406,16 @@ int main(int argc, char **argv)
 #else
     LinuxBackend backend;
 #endif
+    // Outlives the controller, which keeps a pointer to it.
+    std::unique_ptr<ArcadeLink::ArcadeSound> sound;
     WheelController controller(&backend, nullptr,
                                smokeTest ? smokeDirectory->filePath(QStringLiteral("config.json")) : QString());
     controller.initialize();
+    // Started with Wheel, not on the first open, so the first sound never delays the wheel (SPEC §8.8).
+    if (!smokeTest) {
+        sound.reset(ArcadeLink::ArcadeSound::start(ArcadeLink::Ids::Wheel, ArcadeLink::Locations::discover()));
+        controller.setSoundPlayer(sound.get());
+    }
     // Apps installed or removed while Wheel runs: rescan their launchers once
     // a burst of changes settles, instead of waiting for Settings → Refresh.
     // A folder that does not exist yet is watched through its nearest parent.

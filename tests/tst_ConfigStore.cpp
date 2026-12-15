@@ -228,6 +228,17 @@ private slots:
         QCOMPARE(padded.size(), 4);
     }
 
+    void soundKeepsOnlyValidChoices()
+    {
+        QJsonObject config = ConfigStore::defaults();
+        config.insert(QStringLiteral("sound"), QJsonObject{{"enabled", false}, {"volume", 140}, {"frequent", "yes"}, {"pitch", true}, {"other", 1}});
+        QString error;
+        const auto sound = ConfigStore::normalize(config, &error).value(QStringLiteral("sound")).toObject();
+        QCOMPARE(sound, (QJsonObject{{"enabled", false}, {"volume", 100}, {"pitch", true}}));
+        config.remove(QStringLiteral("sound"));
+        QCOMPARE(ConfigStore::normalize(config, &error).value(QStringLiteral("sound")).toObject(), QJsonObject{});
+    }
+
     void importExportRoundTrip()
     {
         QTemporaryDir directory;

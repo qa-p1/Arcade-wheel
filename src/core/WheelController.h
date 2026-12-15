@@ -2,6 +2,7 @@
 
 #include "actions/ActionDispatcher.h"
 #include "config/ConfigStore.h"
+#include "core/WheelSounds.h"
 
 #include <ArcadeHotkeys.h>
 #include <QElapsedTimer>
@@ -57,6 +58,8 @@ public:
     bool flushPendingSave();
     void cancelBackgroundWork();
     void setOverlayView(QQuickView *view);
+    // Link's sound player (SPEC §8.8); the caller owns it. Without one Wheel is silent.
+    void setSoundPlayer(ArcadeLink::ArcadeSound *player);
 
     QVariantMap config() const { return m_config.toVariantMap(); }
     QVariantMap currentDeck() const;
@@ -197,6 +200,7 @@ signals:
     void linkActionFinished(bool saved, const QString &where);
 
 private:
+    WheelSounds m_sounds;
     QJsonArray decks() const;
     QJsonObject deckAt(int index) const;
     int deckIndexById(const QString &id) const;

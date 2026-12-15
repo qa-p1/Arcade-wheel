@@ -672,6 +672,49 @@ Rectangle {
                 WheelSwitch { controller: root.controller; section: "behaviour"; settingKey: "scrollReverse"; title: "Reverse scroll direction" }
                 WheelSwitch { controller: root.controller; section: "behaviour"; settingKey: "focusExisting"; title: "Focus an open window"; subtitle: "When the desktop can find one, bring it forward instead of starting another copy." }
             }
+            ListSection {
+                id: soundSection
+                width: parent.width
+                title: "Sounds"
+                readonly property var sound: root.controller.config.sound || ({})
+                // Each choice follows "Sounds for all Arcade apps" in Arcade Tools until it is changed here.
+                function onOff(key) { return soundSection.sound[key] === undefined ? 0 : (soundSection.sound[key] ? 1 : 2) }
+                function setOnOff(key, i) { root.controller.updateSetting("sound", key, i === 0 ? "same" : i === 1) }
+                readonly property var volumes: [undefined, 25, 50, 75, 100]
+                ListRow {
+                    title: "Sounds"
+                    subtitle: "Your system's sound settings still apply."
+                    ComboBox {
+                        objectName: "soundEnabled"
+                        width: 220
+                        model: ["Same as all Arcade apps", "On", "Off"]
+                        currentIndex: soundSection.onOff("enabled")
+                        onActivated: i => soundSection.setOnOff("enabled", i)
+                    }
+                }
+                ListRow {
+                    title: "Volume"
+                    ComboBox {
+                        objectName: "soundVolume"
+                        width: 220
+                        model: ["Same as all Arcade apps", "25%", "50%", "75%", "100%"]
+                        currentIndex: Math.max(0, soundSection.volumes.indexOf(soundSection.sound.volume))
+                        onActivated: i => root.controller.updateSetting("sound", "volume", i === 0 ? "same" : soundSection.volumes[i])
+                    }
+                }
+                ListRow {
+                    title: "Frequent sounds"
+                    subtitle: "The tick as the pointer crosses a slice."
+                    ComboBox {
+                        objectName: "soundFrequent"
+                        width: 220
+                        model: ["Same as all Arcade apps", "On", "Off"]
+                        currentIndex: soundSection.onOff("frequent")
+                        onActivated: i => soundSection.setOnOff("frequent", i)
+                    }
+                }
+                WheelSwitch { controller: root.controller; section: "sound"; settingKey: "pitch"; title: "A different pitch for each slice" }
+            }
         }
     }
 

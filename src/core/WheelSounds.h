@@ -13,7 +13,9 @@ class ArcadeSound;
 
 class WheelSounds {
 public:
-    enum class Release { Picked, Centre, Disabled };
+    enum class Release { Picked,
+                         Centre,
+                         Disabled };
 
     // How a release ends: nothing under the pointer (or an empty slice) is the centre,
     // a slice that can't run now is disabled.

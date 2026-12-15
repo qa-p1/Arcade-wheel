@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-15
+
 ### Added
 - **Sounds.** A soft sound when the wheel opens, a tick as the pointer crosses a slice, and a sound when you pick an
   action, release in the middle, switch decks or release on a slice that can't run. Sounds follow your system's
@@ -12,7 +14,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   Volume, Frequent sounds (the tick) and a different pitch for each slice, for Wheel alone.
 
 ### Changed
-- Arcade Link's Qt bundle is updated to the unreleased 1.5.0 (feat/sounds) for its sound player.
+- Arcade Link's Qt bundle is updated to 1.5.0 for its sound player.
 
 ## [1.4.0] - 2026-12-15
 

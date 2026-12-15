@@ -52,9 +52,24 @@ T.Popup {
         const search = arcadeSearch.text.toLowerCase()
         return (row.appName + " " + row.title + " " + row.id).toLowerCase().indexOf(search) >= 0
     })
-    readonly property var appRows: picker.controller.applications.filter(function(app) {
-        return app.name.toLowerCase().indexOf(appSearch.text.toLowerCase()) >= 0
-    })
+    // {app id: rank}: the apps to offer first (Arcade Control's usage and past picks), read when the picker opens.
+    property var suggestions: ({})
+    readonly property var appRows: {
+        const search = appSearch.text.toLowerCase()
+        const ranks = picker.suggestions
+        const rows = picker.controller.applications.filter(function(app) {
+            return app.name.toLowerCase().indexOf(search) >= 0
+        }).map(function(app) {
+            const rank = ranks[app.id] || 0
+            return {id: app.id, name: app.name, icon: app.icon, description: app.description, rank: rank,
+                    group: search.length === 0 && rank > 0 ? "Suggested" : "All applications"}
+        })
+        // Suggested apps first, by rank; the rest stay alphabetical. A search stays alphabetical.
+        if (search.length === 0)
+            rows.sort(function(a, b) { return (b.group === "Suggested" ? b.rank : -1) - (a.group === "Suggested" ? a.rank : -1) })
+        return rows
+    }
+    readonly property bool hasSuggestions: appRows.length > 0 && appRows[0].group === "Suggested"
     readonly property var selectedArcade: picker.controller.arcadeActions.find(function(row) { return picker.sameArcade(row) }) || ({})
     readonly property var arcadeModes: selectedArcade.inputModes || []
     function inputTitle(mode) {
@@ -148,6 +163,7 @@ T.Popup {
         arcadePayload = action && action.type === "arcade" && action.payload ? JSON.parse(JSON.stringify(action.payload)) : ({})
         arcadeSearch.text = ""
         appSearch.text = ""
+        suggestions = deckIdValue ? picker.controller.applicationSuggestions(deckIdValue) : ({})
         systemCombo.currentIndex = 0
         mediaCombo.currentIndex = 0
         desktopCombo.currentIndex = 0
@@ -178,6 +194,7 @@ T.Popup {
         if (selectedType === "application") {
             payload.desktopId = selectedAppId
             if (!selectedAppId) return
+            picker.controller.notePickedApplication(selectedAppId)
         } else if (selectedType === "command") {
             payload.command = commandField.text.trim()
             icon = "utilities-terminal"
@@ -400,6 +417,23 @@ T.Popup {
                             reuseItems: true
                             model: picker.appRows
                             QQC.ScrollBar.vertical: ScrollBar {}
+                            section.property: picker.hasSuggestions ? "group" : ""
+                            section.delegate: Item {
+                                id: appSection
+                                required property string section
+                                width: ListView.view.width
+                                height: Theme.rowDialog * 0.75
+                                Label {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: Theme.space10
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: Theme.space4
+                                    text: appSection.section
+                                    kind: "small"
+                                    color: Theme.muted
+                                    medium: true
+                                }
+                            }
                             delegate: Rectangle {
                                 id: appRow
                                 required property var modelData

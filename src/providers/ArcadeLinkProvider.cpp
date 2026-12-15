@@ -821,4 +821,15 @@ QString ArcadeLinkProvider::shortcutOwner(const QString &accelerator) const
     return {};
 }
 
+ArcadeLink::Hotkeys::Conflict ArcadeLinkProvider::shortcutCheck(const QString &accelerator, const QStringList &own) const
+{
+    const QString canonical = normalizeAccelerator(accelerator);
+    if (canonical.isEmpty()) return {};
+    QList<QJsonObject> manifests;
+    for (const auto &value : m_manifests) manifests << value.toObject();
+    QStringList ownCanonical;
+    for (const auto &chord : own) ownCanonical << normalizeAccelerator(chord);
+    return ArcadeLink::Hotkeys::check(manifests, Ids::Wheel, canonical, ownCanonical);
+}
+
 #include "ArcadeLinkProvider.moc"

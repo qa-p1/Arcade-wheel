@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(ArcadeWheel VERSION 1.3.0 LANGUAGES CXX)
+project(ArcadeWheel VERSION 1.4.0 LANGUAGES CXX)
 
 if(APPLE)
     enable_language(OBJCXX)
@@ -25,6 +25,8 @@ add_library(arcade_core STATIC
     src/config/ConfigStore.h src/config/ConfigStore.cpp
     src/core/WheelLogic.h src/core/WheelLogic.cpp
     src/core/WheelController.h src/core/WheelController.cpp
+    src/core/FirstFrame.h src/core/FirstFrame.cpp
+    src/core/AppSuggestions.h src/core/AppSuggestions.cpp
     src/core/WheelPaths.h src/core/WheelPaths.cpp
     src/core/CrashReport.h src/core/CrashReport.cpp
     src/core/IconImageProvider.h src/core/IconImageProvider.cpp
@@ -183,7 +185,7 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    foreach(test_name IN ITEMS WheelLogic ConfigStore ActionDispatcher WheelController CommandReply WheelPaths CrashReport ResidentStart)
+    foreach(test_name IN ITEMS WheelLogic ConfigStore ActionDispatcher WheelController CommandReply WheelPaths CrashReport ResidentStart FirstFrame AppSuggestions)
         qt_add_executable(test_${test_name} tests/tst_${test_name}.cpp)
         target_link_libraries(test_${test_name} PRIVATE arcade_core Qt6::Test)
         add_test(NAME ${test_name} COMMAND test_${test_name})
@@ -220,6 +222,11 @@ if(BUILD_TESTING)
         list(APPEND settings_layout_env "QT_QPA_FONTDIR=${windows_font_dir}")
     endif()
     set_tests_properties(SettingsLayout PROPERTIES ENVIRONMENT "${settings_layout_env}")
+    # The ring's motion and targeted-petal look (motion spec v2).
+    qt_add_executable(test_WheelView tests/tst_WheelView.cpp)
+    target_link_libraries(test_WheelView PRIVATE arcade_core wheel_uiplugin arcade_kitplugin Qt6::Test Qt6::Quick)
+    add_test(NAME WheelView COMMAND test_WheelView -o -,txt)
+    set_tests_properties(WheelView PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     qt_add_executable(test_WheelTrayHost tests/tst_WheelTrayHost.cpp)
     target_link_libraries(test_WheelTrayHost PRIVATE arcade_link_qt Qt6::Test)
     add_test(NAME WheelTrayHost COMMAND test_WheelTrayHost)

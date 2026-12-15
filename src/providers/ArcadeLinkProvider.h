@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ArcadeHotkeys.h>
 #include "providers/ActionProvider.h"
 #include "link/ArcadeLink.h"
 
@@ -44,6 +45,8 @@ public:
     bool requestInstall(const QString &app);
     QVariantList connectedApps() const;
     QString shortcutOwner(const QString &accelerator) const;
+    // Link 1.4's check (another Arcade app, the OS sheet, a held chord), own chords excluded.
+    ArcadeLink::Hotkeys::Conflict shortcutCheck(const QString &accelerator, const QStringList &own) const;
     QJsonObject manifestFor(const QString &app) const;
     const ArcadeLink::Locations &locations() const { return m_locations; }
 

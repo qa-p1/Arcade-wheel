@@ -1,5 +1,6 @@
 #include "link/AppMetadata.h"
 #include "link/WheelLink.h"
+#include "core/FirstFrame.h"
 #include "providers/ArcadeLinkProvider.h"
 #include "core/WheelPaths.h"
 
@@ -165,6 +166,14 @@ void WheelLink::setController(WheelController *controller)
             }
         m_busy.store(busy);
     };
+    // Link 1.4: tell app.event subscribers (Tools' tour) on the I/O worker, which owns the server.
+    connect(controller, &WheelController::shortcutUsed, this, [this] {
+        const auto state = m_presence;
+        if (m_ioWorker)
+            QMetaObject::invokeMethod(m_ioWorker, [state] {
+                if (state->server) state->server->publishShortcutUsed(QStringLiteral("trigger"));
+            });
+    });
     connect(controller, &WheelController::linkJobsChanged, this, updateBusy);
     connect(controller, &WheelController::linkDraftChanged, this, updateBusy);
     m_addCancelTimer.setInterval(100);
@@ -236,7 +245,8 @@ QJsonObject WheelLink::manifest(const QJsonObject &config, const QString &versio
     QJsonArray shortcuts;
     const QString trigger = config.value(QStringLiteral("trigger")).toObject().value(QStringLiteral("shortcut")).toString();
     const QString accelerator = canonicalTrigger(trigger);
-    if (!accelerator.isEmpty())
+    // SPEC 8.5: a cleared trigger stays listed with an empty accelerator (a mouse trigger has no chord to list).
+    if (!accelerator.isEmpty() || trigger.trimmed().isEmpty())
         shortcuts.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("trigger")}, {QStringLiteral("accelerator"), accelerator}});
     QJsonArray protocol;
     for (int p : supportedProtocols()) protocol.append(p);
@@ -248,6 +258,8 @@ QJsonObject WheelLink::manifest(const QJsonObject &config, const QString &versio
             {QStringLiteral("executable"), executablePath()},
             {QStringLiteral("launch"), QJsonObject{{QStringLiteral("background"), QJsonArray{QStringLiteral("--background")}}}},
             {QStringLiteral("shortcuts"), shortcuts},
+            {QStringLiteral("events"), QJsonArray{QJsonObject{{QStringLiteral("id"), QStringLiteral("shortcut.used")},
+                                                              {QStringLiteral("title"), AppMetadata::appName(Ids::Wheel) + QStringLiteral(" shortcut pressed")}}}},
             {QStringLiteral("menu"), menuItems()},
             {QStringLiteral("logs"), WheelPaths::logsDir()},
             {QStringLiteral("install"), AppInstaller::installMethod()},
@@ -277,7 +289,9 @@ void WheelLink::apply(const QJsonObject &next)
         if (enabled && !state->server) {
             state->server = std::make_unique<Server>(Ids::Wheel, version, loc);
             state->server->describe = [] { return WheelLink::actions(); };
-            state->server->status = [startMode] { return QJsonObject{{"mode", startMode}}; };
+            state->server->status = [startMode] {
+                return QJsonObject{{"mode", startMode}, {"firstFrameMs", FirstFrame::json()}};
+            };
             state->server->trayState = [state] { return state->tray; };
             state->server->settings = [this](const QJsonObject &, const Responder &r) {
                 QMetaObject::invokeMethod(this, [this, r] {
@@ -315,6 +329,21 @@ void WheelLink::apply(const QJsonObject &next)
                 const QString accelerator = Accelerator::normalize(params.value("accelerator").toString(), &error);
                 if (params.value("id").toString() != u"trigger") {
                     r.fail(Error::make("unavailable", "No such global shortcut."));
+                    return;
+                }
+                if (params.value("accelerator").toString().trimmed().isEmpty()) {
+                    // Link 1.4 (SPEC 8.5): another app took the chord; let it go and keep "none".
+                    QMetaObject::invokeMethod(this, [this, r] {
+                        if (!m_controller) {
+                            respond(r, [](const Responder &reply) { reply.fail(Error::make("not_running", {})); });
+                            return;
+                        }
+                        const bool cleared = m_controller->clearShortcut();
+                        respond(r, [cleared](const Responder &reply) {
+                            if (cleared) reply.done(QJsonObject{{"applied", true}, {"via", "native"}});
+                            else reply.fail(Error::make("internal", QStringLiteral("Couldn't save the trigger.")));
+                        });
+                    });
                     return;
                 }
                 if (accelerator.isEmpty() || accelerator.contains(' ')) {

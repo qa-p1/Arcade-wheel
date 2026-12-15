@@ -89,7 +89,7 @@ folder becomes a wheel slot without opening Wheel. The Arcade browser extension 
 
 ## Usage
 
-Closing Settings leaves the wheel running. When the desktop has a system tray, the tray icon opens Settings on click. Its menu offers **Open wheel**, **Settings**, **Restart Arcade Wheel** and **Quit Arcade Wheel**. The default shortcut is **F8**, and the desktop may ask you to approve it the first time.
+Closing Settings leaves the wheel running. When the desktop has a system tray, the tray icon opens Settings on click. Its menu offers **Open wheel**, **Settings**, **Troubleshooting** (**Restart Arcade Wheel**, **About Arcade Wheel**) and **Quit Arcade Wheel**. The default shortcut is **F8**, and the desktop may ask you to approve it the first time.
 
 - **Hold** the shortcut. The wheel opens in the middle of the screen the pointer is on, and the pointer jumps to its center.
 - **Move** toward an action. It highlights and its name appears in the center.

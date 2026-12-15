@@ -1,8 +1,8 @@
-Arcade Link shared assets (pinned to v1.1.1, the tag src/link comes from).
+Arcade Link shared assets (pinned to Link v1.4.0, commit 365e60f; src/link comes from the same tag).
 Repository: https://github.com/qa-p1/Arcade-link
-Commit: d04f3ca33c01e31727a829afb54f2fbc1bb03e74
+Commit: 365e60f4f9e4fb6a046da6a5ae6cb6cf3349a204
 License: MIT OR Apache-2.0 (upstream source; Windows includes are MIT).
 
 SHA-256:
 f7ee3aaaa84c1023adc4e564427e0a03b84167455c34d0dae5580795d36e33f8  scripts/arcade-release.py
-3b5d2981ab87fdf07437daa294dce825d59b63580430e9ffa2b58e87d5d72cf0  scripts/validate_shortcuts.py
+ddf4e59c54a4b68ed2b0f58fd2cd6f21286c9179d7da4b90d9849d84b08a7c29  scripts/validate_shortcuts.py

@@ -3,6 +3,7 @@
 #include "actions/ActionDispatcher.h"
 #include "config/ConfigStore.h"
 
+#include <ArcadeHotkeys.h>
 #include <QElapsedTimer>
 #include <QObject>
 #include <QTimer>
@@ -25,6 +26,12 @@ class WheelController final : public QObject {
     Q_PROPERTY(bool centerGesturePressed READ centerGesturePressed NOTIFY centerGestureChanged)
     Q_PROPERTY(QString shortcutConflict READ shortcutConflict NOTIFY shortcutConflictChanged)
     Q_PROPERTY(bool shortcutPeerConflict READ shortcutPeerConflict NOTIFY shortcutConflictChanged)
+    // Link 1.4 (SPEC 8.5): whether the chord can still be had ("Take it from <App>" or "Use anyway").
+    Q_PROPERTY(bool shortcutCanOverwrite READ shortcutCanOverwrite NOTIFY shortcutConflictChanged)
+    Q_PROPERTY(QString shortcutOverwriteLabel READ shortcutOverwriteLabel NOTIFY shortcutConflictChanged)
+    // Windows: Link's low-level-hook recorder hears Win combinations and chords other programs hold.
+    // Elsewhere startHotkeyRecording() returns false and QML's key events are used.
+    Q_PROPERTY(QString hotkeyHeld READ hotkeyHeld NOTIFY hotkeyHeldChanged)
     Q_PROPERTY(QVariantList applications READ applications NOTIFY applicationsChanged)
     // Changes with every application refresh. Icon URLs carry it, so QML
     // drops images cached before an app's icon was installed.
@@ -63,6 +70,11 @@ public:
     bool centerGesturePressed() const { return m_centerPressed; }
     QString shortcutConflict() const { return m_shortcutConflict; }
     bool shortcutPeerConflict() const { return m_shortcutPeerConflict; }
+    bool shortcutCanOverwrite() const { return m_shortcutCanOverwrite; }
+    QString shortcutOverwriteLabel() const { return m_shortcutOverwriteLabel; }
+    QString hotkeyHeld() const { return m_hotkeyRecorder.held(); }
+    Q_INVOKABLE bool startHotkeyRecording() { return m_hotkeyRecorder.start(); }
+    Q_INVOKABLE void stopHotkeyRecording() { m_hotkeyRecorder.stop(); }
     QVariantList applications() const;
     int iconGeneration() const { return m_iconGeneration; }
     QVariantList arcadeActions() const { return m_dispatcher.arcade().tools(); }
@@ -104,10 +116,17 @@ public:
     Q_INVOKABLE void clearError();
     Q_INVOKABLE QString shortcutFromKey(int key, int modifiers) const;
     Q_INVOKABLE bool applyShortcut(const QString &shortcut, bool overrideConflict = false);
+    // "Take it from <App>": saves the chord, asks the peer to clear it (SPEC 8.5), then binds it again.
+    // Without an Arcade owner it is "Use anyway".
+    Q_INVOKABLE bool overwriteShortcut(const QString &shortcut);
+    // No trigger at all (another Arcade app took the chord, or the user cleared it).
+    Q_INVOKABLE bool clearShortcut();
     // The kit's shortcut recorder names keys the Arcade way ("Ctrl", "Super",
     // physical keys on macOS); the trigger is stored as Qt portable text.
     Q_INVOKABLE QString shortcutFromKit(const QString &sequence) const;
     Q_INVOKABLE QString shortcutForKit(const QString &shortcut) const;
+    // A canonical Link accelerator (Windows recorder: "Super+Slash") as a trigger.
+    Q_INVOKABLE QString shortcutFromAccelerator(const QString &accelerator) const;
     Q_INVOKABLE void setShortcutRecording(bool recording);
     Q_INVOKABLE void cancelTrigger();
     Q_INVOKABLE void pointerMoved(qreal localX, qreal localY);
@@ -131,6 +150,10 @@ public:
     Q_INVOKABLE void moveAction(const QString &deckId, int from, int to);
     Q_INVOKABLE QString actionUnavailableReason(const QVariantMap &action) const;
     Q_INVOKABLE void refreshApplications();
+    // {app id: rank 0-100} for the apps to suggest first in the picker (Control's usage and past picks),
+    // leaving out the apps already on `deckId`. Empty without Control and before the first pick.
+    Q_INVOKABLE QVariantMap applicationSuggestions(const QString &deckId, int limit = 6) const;
+    Q_INVOKABLE void notePickedApplication(const QString &id);
     Q_INVOKABLE void setPeerEnabled(const QString &app, bool enabled);
     Q_INVOKABLE void getArcadeApp(const QString &app);
     Q_INVOKABLE void cancelLinkJob(const QString &job);
@@ -144,6 +167,13 @@ public:
     Q_INVOKABLE void requestRestart() { emit restartRequested(); }
 
 signals:
+    void hotkeyHeldChanged();
+    // Link 1.4: Wheel's own trigger fired (a hotkey, a desktop binding running --press, --show or --toggle).
+    void shortcutUsed();
+    void hotkeyRecorded(QString sequence);
+    void hotkeyInvalid(QString reason);
+    void hotkeyCancelled();
+    void hotkeyCleared();
     void centerGestureChanged();
     void configChanged();
     void currentDeckChanged();
@@ -228,6 +258,12 @@ private:
     QString m_shortcutConflict;
     QString m_shortcutFailureCode;
     bool m_shortcutPeerConflict = false;
+    bool m_shortcutCanOverwrite = false;
+    QString m_shortcutOverwriteLabel;
+    QString m_shortcutPeerApp;
+    QString m_shortcutPeerAppName;
+    QString m_shortcutPeerShortcutId;
+    ArcadeLink::Hotkeys::Recorder m_hotkeyRecorder;
     QString m_triggerStatus;
     QString m_lastError;
     QString m_linkEndpointState = QStringLiteral("Starting");

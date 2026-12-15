@@ -4,6 +4,8 @@
 
 #include "core/IconTheme.h"
 #include "core/WheelLogic.h"
+#include "core/FirstFrame.h"
+#include "core/AppSuggestions.h"
 #include "link/WheelInvoke.h"
 
 #include <ArcadeInstall.h>
@@ -12,6 +14,10 @@
 #include <QClipboard>
 #include <QDir>
 #include <QFileInfo>
+#include <QDateTime>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
 #include <QCoreApplication>
 #include <QCursor>
@@ -19,6 +25,8 @@
 #include <QEventLoop>
 #include <QGuiApplication>
 #include <QJsonArray>
+#include <thread>
+#include <QPointer>
 #include <QJsonValue>
 #include <QKeySequence>
 #include <QQuickView>
@@ -68,6 +76,11 @@ WheelController::WheelController(PlatformBackend *backend, QObject *parent, QStr
     : QObject(parent), m_backend(backend), m_store(std::move(configPath)), m_dispatcher(backend)
 {
     auto &arcade = m_dispatcher.arcade();
+    connect(&m_hotkeyRecorder, &ArcadeLink::Hotkeys::Recorder::heldChanged, this, &WheelController::hotkeyHeldChanged);
+    connect(&m_hotkeyRecorder, &ArcadeLink::Hotkeys::Recorder::chordRecorded, this, &WheelController::hotkeyRecorded);
+    connect(&m_hotkeyRecorder, &ArcadeLink::Hotkeys::Recorder::invalidChord, this, &WheelController::hotkeyInvalid);
+    connect(&m_hotkeyRecorder, &ArcadeLink::Hotkeys::Recorder::cancelled, this, &WheelController::hotkeyCancelled);
+    connect(&m_hotkeyRecorder, &ArcadeLink::Hotkeys::Recorder::cleared, this, &WheelController::hotkeyCleared);
     connect(&arcade, &ArcadeLinkProvider::openFailed, this, [this](const QString &error) { reportError(error); emit actionFailed(error); });
     connect(&arcade, &ArcadeLinkProvider::changed, this, [this] {
         emit providersChanged();
@@ -179,6 +192,8 @@ void WheelController::setOverlayView(QQuickView *view)
     connect(view, &QQuickWindow::frameSwapped, this, [this] {
         if (!m_visible || !m_revealOnFrame) return;
         m_revealOnFrame = false;
+        // PERF-3: openOverlay() started the clock; this is the first frame of the shown wheel.
+        FirstFrame::record(m_openClock.elapsed());
         // Map the input surface before warping. A pre-map warp leaves Wayland
         // pointer focus on the underlying app until the next physical motion,
         // which also sends wheel events to that app.
@@ -265,6 +280,7 @@ QVariantList WheelController::applications() const
 void WheelController::pressTrigger()
 {
     if (m_pressed || m_recordingShortcut) return;
+    emit shortcutUsed();
     if (m_visible) cancelTrigger();
     m_mode = Mode::Hold;
     m_pressed = true;
@@ -736,6 +752,60 @@ void WheelController::refreshApplications()
     emit applicationsChanged();
 }
 
+static QString pickerFrecencyPath(const QString &settingsPath)
+{
+    return QFileInfo(settingsPath).absoluteDir().filePath(QStringLiteral("picker-frecency.json"));
+}
+
+static QByteArray readSmallFile(const QString &path, qint64 limit)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > limit) return {};
+    return file.readAll();
+}
+
+QVariantMap WheelController::applicationSuggestions(const QString &deckId, int limit) const
+{
+    QStringList onDeck;
+    const int index = deckIndexById(deckId);
+    if (index >= 0)
+        for (const QJsonValue &value : decks().at(index).toObject().value(QStringLiteral("actions")).toArray()) {
+            const QJsonObject action = value.toObject();
+            if (action.value(QStringLiteral("type")).toString() == QLatin1String("application"))
+                onDeck.append(action.value(QStringLiteral("payload")).toObject().value(QStringLiteral("desktopId")).toString());
+        }
+    // Control's snapshot sits in the search folder next to Link's registry (Link 1.4).
+    QDir registry(m_dispatcher.arcade().locations().registry);
+    const QString searchDir = registry.cdUp() ? registry.filePath(QStringLiteral("search"))
+                                              : QDir(m_dispatcher.arcade().locations().registry).filePath(QStringLiteral("../search"));
+    const auto control = AppSuggestions::controlScores(
+        readSmallFile(QDir(searchDir).filePath(QStringLiteral("arcade.control.json")), 4 * 1024 * 1024), m_applications);
+    QSet<QString> installed;
+    for (const auto &app : m_applications) installed.insert(app.id);
+    auto picker = AppSuggestions::pickerScores(
+        QJsonDocument::fromJson(readSmallFile(pickerFrecencyPath(m_store.path()), 256 * 1024)).object(),
+        QDateTime::currentMSecsSinceEpoch());
+    for (auto it = picker.begin(); it != picker.end();)
+        it = installed.contains(it.key()) ? std::next(it) : picker.erase(it);
+    QVariantMap result;
+    const auto ranks = AppSuggestions::top(AppSuggestions::blend(control, picker), onDeck, std::clamp(limit, 0, 24));
+    for (auto it = ranks.cbegin(); it != ranks.cend(); ++it) result.insert(it.key(), it.value());
+    return result;
+}
+
+void WheelController::notePickedApplication(const QString &id)
+{
+    if (id.isEmpty()) return;
+    const QString path = pickerFrecencyPath(m_store.path());
+    const auto picks = AppSuggestions::notePick(QJsonDocument::fromJson(readSmallFile(path, 256 * 1024)).object(), id,
+                                                QDateTime::currentMSecsSinceEpoch());
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) return;
+    file.write(QJsonDocument(picks).toJson(QJsonDocument::Compact));
+    file.commit();
+}
+
 void WheelController::setPeerEnabled(const QString &app, bool enabled)
 {
     if (!AppMetadata::apps().contains(app) && app != ArcadeLink::Ids::Tools) return;
@@ -906,6 +976,15 @@ QString WheelController::shortcutFromKit(const QString &sequence) const
     return shortcutFromKey(keys[0].key(), int(keys[0].keyboardModifiers()));
 }
 
+QString WheelController::shortcutFromAccelerator(const QString &accelerator) const
+{
+    static const QHash<QString, QString> names{{"Slash", "/"}, {"Backslash", "\\"}, {"BracketLeft", "["}, {"BracketRight", "]"}, {"Quote", "'"}, {"Backquote", "`"}, {"Minus", "-"}, {"Equal", "="}, {"Semicolon", ";"}, {"Comma", ","}, {"Period", "."}, {"PageUp", "PgUp"}, {"PageDown", "PgDown"}, {"PrintScreen", "Print"}};
+    QString sequence = accelerator;
+    const QString key = sequence.section('+', -1);
+    if (names.contains(key)) sequence = sequence.left(sequence.size() - key.size()) + names.value(key);
+    return shortcutFromKit(sequence);
+}
+
 QString WheelController::shortcutForKit(const QString &shortcut) const
 {
     return swapModifierNames(shortcut, true);
@@ -930,11 +1009,19 @@ bool WheelController::applyShortcut(const QString &shortcut, bool overrideConfli
         reportError(validationError);
         return false;
     }
-    const auto owner = m_dispatcher.arcade().shortcutOwner(shortcut);
-    m_shortcutPeerConflict = !owner.isEmpty();
-    m_shortcutConflict = owner.isEmpty() ? QString() : QStringLiteral("Used by %1").arg(owner);
-    const auto backendConflict = m_backend->shortcutConflict(shortcut);
-    if (!backendConflict.isEmpty()) m_shortcutConflict += (m_shortcutConflict.isEmpty() ? QString() : QStringLiteral(". ")) + backendConflict;
+    // Link 1.4: another Arcade app first ("Arcade Find already uses F8."), then the OS sheet and held chords.
+    const QString current = m_config.value(QStringLiteral("trigger")).toObject().value(QStringLiteral("shortcut")).toString();
+    const auto conflict = m_dispatcher.arcade().shortcutCheck(shortcut, current.isEmpty() ? QStringList{} : QStringList{current});
+    const bool peer = conflict.kind == ArcadeLink::Hotkeys::ConflictKind::Arcade;
+    m_shortcutPeerConflict = peer;
+    m_shortcutPeerApp = peer ? conflict.appId : QString();
+    m_shortcutPeerAppName = peer ? conflict.appName : QString();
+    m_shortcutPeerShortcutId = peer ? conflict.shortcutId : QString();
+    m_shortcutConflict = conflict.isConflict() ? conflict.message : QString();
+    m_shortcutCanOverwrite = !conflict.isConflict() || conflict.canOverwrite();
+    m_shortcutOverwriteLabel = conflict.isConflict() ? conflict.overwriteLabel() : QStringLiteral("Use anyway");
+    // The desktop's own list (Hyprland binds, known system keys) when Link has nothing to say.
+    if (!conflict.isConflict()) m_shortcutConflict = m_backend->shortcutConflict(shortcut);
     emit shortcutConflictChanged();
     if (!overrideConflict && !m_shortcutConflict.isEmpty()) return false;
     const auto previous = m_config;
@@ -958,6 +1045,43 @@ bool WheelController::applyShortcut(const QString &shortcut, bool overrideConfli
     m_shortcutFailureCode.clear();
     m_shortcutConflict.clear();
     m_shortcutPeerConflict = false;
+    emit shortcutConflictChanged();
+    return true;
+}
+
+bool WheelController::overwriteShortcut(const QString &shortcut)
+{
+    const QString peer = m_shortcutPeerApp, peerName = m_shortcutPeerAppName, peerShortcut = m_shortcutPeerShortcutId;
+    if (!applyShortcut(shortcut, true)) return false;
+    if (peer.isEmpty()) return true;
+    // The peer lets go off the UI thread; Wheel's trigger was saved above, so bind it again once it has.
+    QPointer<WheelController> self(this);
+    const auto locations = m_dispatcher.arcade().locations();
+    std::thread([self, locations, peer, peerName, peerShortcut, shortcut] {
+        const bool released = ArcadeLink::Hotkeys::releaseFromPeer(locations, ArcadeLink::Ids::Wheel, QCoreApplication::applicationVersion(), peer, peerShortcut);
+        QMetaObject::invokeMethod(qApp, [self, released, peerName, shortcut] {
+            if (!self) return;
+            const auto trigger = self->m_config.value(QStringLiteral("trigger")).toObject();
+            if (trigger.value(QStringLiteral("shortcut")).toString() != shortcut) return;
+            if (released) self->m_backend->configureTrigger(trigger);
+            else self->reportError(QStringLiteral("%1 didn't give up %2. Change it in %1, or choose another.").arg(peerName, shortcut));
+        });
+    }).detach();
+    return true;
+}
+
+bool WheelController::clearShortcut()
+{
+    auto updated = m_config;
+    auto trigger = updated.value(QStringLiteral("trigger")).toObject();
+    trigger.remove(QStringLiteral("preferredTrigger"));
+    trigger.insert(QStringLiteral("shortcut"), QString());
+    trigger.insert(QStringLiteral("overrideConflict"), false);
+    updated.insert(QStringLiteral("trigger"), trigger);
+    if (!commit(updated, true)) return false;
+    m_shortcutConflict.clear();
+    m_shortcutPeerConflict = false;
+    m_shortcutCanOverwrite = false;
     emit shortcutConflictChanged();
     return true;
 }

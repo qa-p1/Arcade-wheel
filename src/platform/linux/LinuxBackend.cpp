@@ -409,6 +409,8 @@ void LinuxBackend::configureTrigger(const QJsonObject &trigger)
     m_preferredTrigger = preferredTriggerFromShortcut(
         trigger.value(QStringLiteral("preferredTrigger")).toString(m_shortcutSetting), &problem);
     m_triggerSupported = !m_preferredTrigger.isEmpty();
+    // Link 1.4 (SPEC 8.5): another Arcade app took the chord, or the user cleared it.
+    if (m_shortcutSetting.isEmpty()) problem = QStringLiteral("No global shortcut");
     if (!m_triggerSupported) {
         if (problem.isEmpty()) problem = QStringLiteral("Choose a keyboard key or key combination for the Linux trigger.");
         emit triggerStatusChanged(problem);

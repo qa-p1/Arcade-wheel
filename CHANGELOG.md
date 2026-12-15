@@ -5,6 +5,49 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-15
+
+### Added
+- **The picker suggests apps for a slot.** Choosing an application for a slot lists a few Suggested apps first: the
+  ones you use most according to Arcade Control's search snapshot (Link 1.4), blended with the apps you picked in
+  Wheel before. Apps already on the deck are left out; without Control only your own picks count, and a search stays
+  alphabetical. Picks are kept in a small file next to the settings, halved every 14 days and capped at 200 apps.
+- **Open-to-first-frame timing.** Link's `status` and `--status` report `firstFrameMs` (`last`, `p95` and `samples`
+  over the last 20 opens), so slow opens on a machine can be checked.
+- **Wheel says when its trigger is used (Link 1.4).** Pressing the trigger, or a desktop binding that runs
+  `arcade-wheel --press`, `--show` or `--toggle`, sends `shortcut.used` to apps that listen (Tools' first-run tour
+  confirms the key with it). The manifest lists the event.
+- **A welcome card and a What's new card.** A new install shows one welcome card in Settings; an update shows what
+  changed in 1.4 once. Either goes away with Got it.
+
+### Changed
+- **Troubleshooting in the tray menu.** Restart Arcade Wheel moved into a Troubleshooting submenu, next to a new About
+  Arcade Wheel that opens Settings on About (Link 1.4 tray layout).
+- **Larger text on the wheel.** Slot labels, the hub's name, the deck name and unavailable reasons are 14 px, up from
+  11.5 to 13 px, and slot labels can be a little wider before they shorten.
+- **The targeted slot carries an accent ring.** The slot under the pointer takes the Arcade kit's soft accent with a
+  2 px accent edge and a soft halo around it, and its glyph uses the kit's accent ink, so it reads clearly in light and
+  dark. Every slot stays on the kit's panel surface with its 1 px line; a custom accent colour still applies.
+- **The wheel opens in 150 ms.** All slots open together from the centre (97 % to full size with a slight spring and
+  a fade) instead of one after another over about half a second, so the whole wheel is there before you aim. The
+  highlight follows the pointer in 80 ms, the centre opens with the ring and presses to 97 %. Motion follows the
+  Arcade suite's shared timings; Reduce motion and the animation speed setting still apply, and the hold-and-release
+  gesture never waits for an animation.
+- **Arcade Link 1.4.** The vendored Qt module, design kit and shared tools are Link 1.4's.
+
+### Fixed
+- **The trigger recorder takes any chord and says who has it.** On Windows it hears Win combinations, Print and chords
+  another program already holds (Link 1.4's recorder). A chord another Arcade app uses shows "Arcade Find already uses
+  Ctrl+Alt+F" with **Take it from Find**, which clears it there and binds it to the wheel; a chord the system uses
+  offers **Use anyway**. Punctuation and Link's key names (BracketLeft, VolumeMute) bind on Windows.
+- **Another Arcade app can take Wheel's trigger.** An empty `app.shortcuts.set` clears it (SPEC 8.5): Wheel lets the
+  chord go, keeps no trigger ("No global shortcut", "No shortcut set" in the sidebar) and lists the trigger with an
+  empty accelerator. Settings can clear it too (Backspace while recording).
+- **Setting the trigger over Link no longer returns a failure hint** when the trigger was bound.
+- **Take it from <App> works on desktops without Hyprland.** Apps there answer a cleared shortcut with "bind it
+  yourself" (`via: manual`), which Link before 1.4.0 read as a refusal, so the wheel said the other app hadn't let go
+  when it had (Arcade Link v1.4.0).
+
 ## [1.3.0] - 2026-12-11
 
 ### Fixed

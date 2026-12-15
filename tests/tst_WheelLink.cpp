@@ -54,6 +54,11 @@ private slots:
                  QStringLiteral("show-wheel"));
         QCOMPARE(manifest.value(QStringLiteral("docs")).toObject().value(QStringLiteral("version")).toString(),
                  QStringLiteral("0.3.0"));
+        // Link 1.4: the trigger's shortcut.used event is listed so Box Flows and Tools' tour can choose it.
+        const auto events = manifest.value(QStringLiteral("events")).toArray();
+        QCOMPARE(events.size(), 1);
+        QCOMPARE(events.first().toObject().value(QStringLiteral("id")).toString(), QStringLiteral("shortcut.used"));
+        QCOMPARE(events.first().toObject().value(QStringLiteral("title")).toString(), QStringLiteral("Arcade Wheel shortcut pressed"));
 
         trigger.insert(QStringLiteral("shortcut"), QStringLiteral("Alt+Control+Space"));
         config.insert(QStringLiteral("trigger"), trigger);
@@ -97,6 +102,53 @@ private slots:
         }
         qputenv("ARCADE_HOME", previous);
     }
+    // Link 1.4: pressing Wheel's own trigger tells app.event subscribers ("shortcut.used", data.text "trigger").
+    void triggerPublishesShortcutUsed()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto previous = qgetenv("ARCADE_HOME");
+        qputenv("ARCADE_HOME", dir.filePath("arcade").toUtf8());
+        {
+            LinkBackend backend;
+            WheelController controller(&backend, nullptr, dir.filePath("config.json"));
+            controller.initialize();
+            QQuickView overlay;
+            controller.setOverlayView(&overlay);
+            WheelLink link("1");
+            link.setController(&controller);
+            link.apply(QJsonObject::fromVariantMap(controller.config()));
+            QTRY_VERIFY(link.listening());
+            std::atomic_bool subscribed{false};
+            QString got;
+            QThread *t = QThread::create([&] {
+                Error e;
+                auto c = Client::connect(link.locations(), Ids::Wheel, Ids::Tools, "1", 1000, &e);
+                if (!c || !c->subscribe({QStringLiteral("app.event")}, &e)) return;
+                subscribed = true;
+                QJsonObject n;
+                while (c->nextNotification(&n, &e, 5000)) {
+                    const QJsonObject p = n.value(QStringLiteral("params")).toObject();
+                    if (p.value(QStringLiteral("event")).toString() == u"shortcut.used") {
+                        got = p.value(QStringLiteral("data")).toObject().value(QStringLiteral("text")).toString();
+                        return;
+                    }
+                }
+            });
+            t->start();
+            QTRY_VERIFY_WITH_TIMEOUT(subscribed.load(), 5000);
+            QSignalSpy used(&controller, &WheelController::shortcutUsed);
+            controller.pressTrigger();
+            QCOMPARE(used.count(), 1);
+            QTRY_VERIFY_WITH_TIMEOUT(t->isFinished(), 10000);
+            delete t;
+            QCOMPARE(got, QStringLiteral("trigger"));
+            controller.cancelTrigger();
+        }
+        if (previous.isNull()) qunsetenv("ARCADE_HOME");
+        else qputenv("ARCADE_HOME", previous);
+    }
+
     void hubMethodsRoundTripAndValidation()
     {
         QTemporaryDir dir;
@@ -126,7 +178,8 @@ private slots:
                 status = client->call("app.status", {}, &error).toObject();
                 menu = client->menu(&error);
                 if (!client->settings(&error)) return;
-                rebound = client->shortcutsSet("trigger", "Alt+Control+Space", &error);
+                // Not Ctrl+Alt+Space: macOS keeps Option+Command+Space for Finder search.
+                rebound = client->shortcutsSet("trigger", "Alt+Control+K", &error);
                 if (error.isError()) return;
                 outputs = client->settingsExport(&error);
                 if (error.isError()) return;
@@ -151,7 +204,7 @@ private slots:
             QTRY_VERIFY([&] {
                 QFile file(link.locations().manifestPath(Ids::Wheel));
                 if (!file.open(QIODevice::ReadOnly)) return false;
-                return QJsonDocument::fromJson(file.readAll()).object().value("shortcuts").toArray().first().toObject().value("accelerator").toString() == u"Ctrl+Alt+Space";
+                return QJsonDocument::fromJson(file.readAll()).object().value("shortcuts").toArray().first().toObject().value("accelerator").toString() == u"Ctrl+Alt+K";
             }());
             const auto saved = controller.config();
             onWorker([&] {

@@ -32,7 +32,7 @@ codesign --verify --deep --strict "$app"
 python3 "$repo/packaging/smoke-test.py" "$app/Contents/MacOS/arcade-wheel"
 ln -s /Applications "$stage/Applications"
 filename="ArcadeWheel-$version-macOS-$architecture.dmg"
-hdiutil create -volname 'Arcade Wheel' -srcfolder "$stage" -ov -format UDZO "$output/$filename"
+create_dmg 'Arcade Wheel' "$stage" "$output/$filename"
 # Inspect the actual DMG and a copy made from it, entirely in the staging
 # directory. Native install/move/receipt helpers are exercised by CTest.
 mount="$stage/dmg-mounted"

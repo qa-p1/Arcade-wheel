@@ -183,7 +183,7 @@ bool createLoginShortcut(const QString &path, const QString &executable, QString
 {
     const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE) {
-        assignError(error, QStringLiteral("Could not initialize Windows shortcuts."));
+        assignError(error, QStringLiteral("Couldn't initialize Windows shortcuts."));
         return false;
     }
     IShellLinkW *link = nullptr;
@@ -204,7 +204,7 @@ bool createLoginShortcut(const QString &path, const QString &executable, QString
     const bool saved = SUCCEEDED(result) && QFile::rename(pending, path);
     if (!saved) {
         QFile::remove(pending);
-        assignError(error, QStringLiteral("Could not create the Windows login shortcut: %1").arg(win32Error(static_cast<DWORD>(result))));
+        assignError(error, QStringLiteral("Couldn't create the Windows login shortcut: %1").arg(win32Error(static_cast<DWORD>(result))));
     }
     return saved;
 }
@@ -242,7 +242,7 @@ bool installedLogin(AppInstaller::Engine::Environment environment, QJsonObject r
             const QString config = WheelPaths::dirs().config;
             backup = QDir(config).filePath(QStringLiteral("startup-shortcut.backup-%1.lnk").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
             if (config.isEmpty() || !ArcadeLink::ensurePrivateDir(config) || !QFile::copy(path, backup) || !QFile::remove(path)) {
-                assignError(error, QStringLiteral("Could not back up and remove the login shortcut."));
+                assignError(error, QStringLiteral("Couldn't back up and remove the login shortcut."));
                 return false;
             }
         }
@@ -904,7 +904,7 @@ QString WindowsBackend::name() const
 QJsonObject WindowsBackend::shortcutRegistration() const
 {
     if (m_hookThreadId != 0) return {{"applied", true}, {"via", "native"}};
-    return {{"applied", false}, {"via", "native"}, {"hint", "Could not register the global keyboard trigger. Choose another shortcut."}};
+    return {{"applied", false}, {"via", "native"}, {"hint", "Couldn't register the global keyboard trigger. Choose another shortcut."}};
 }
 
 QString WindowsBackend::shortcutValidationError(const QString &shortcut) const
@@ -962,7 +962,7 @@ void WindowsBackend::configureTrigger(const QJsonObject &trigger)
     if (start.error != ERROR_SUCCESS) {
         m_hookThread.join();
         s_hookOwner = nullptr;
-        emit triggerStatusChanged(QStringLiteral("Could not register the global keyboard trigger: %1")
+        emit triggerStatusChanged(QStringLiteral("Couldn't register the global keyboard trigger: %1")
                                       .arg(win32Error(start.error)));
         return;
     }
@@ -1004,7 +1004,7 @@ bool WindowsBackend::prepareOverlay(QQuickWindow *window, QString *error)
             SetLastError(ERROR_SUCCESS);
             const LONG_PTR previousStyle = SetWindowLongPtrW(handle, GWL_EXSTYLE, newStyle);
             if (!previousStyle && GetLastError() != ERROR_SUCCESS) {
-                assignError(error, QStringLiteral("Could not set overlay window styles: %1").arg(win32Error()));
+                assignError(error, QStringLiteral("Couldn't set overlay window styles: %1").arg(win32Error()));
                 return false;
             }
         }
@@ -1013,7 +1013,7 @@ bool WindowsBackend::prepareOverlay(QQuickWindow *window, QString *error)
     }
     if (!SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0,
                       SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
-        assignError(error, QStringLiteral("Could not keep the overlay above desktop windows: %1")
+        assignError(error, QStringLiteral("Couldn't keep the overlay above desktop windows: %1")
                                .arg(win32Error()));
         return false;
     }
@@ -1135,7 +1135,7 @@ bool WindowsBackend::launchApplication(const QString &id, bool focusExisting, QS
                                            reinterpret_cast<LPCWSTR>(nativeShortcut.utf16()),
                                            nullptr, nullptr, SW_SHOWNORMAL);
     if (reinterpret_cast<INT_PTR>(result) <= 32) {
-        assignError(error, QStringLiteral("Could not launch %1 (Windows shell error %2).")
+        assignError(error, QStringLiteral("Couldn't launch %1 (Windows shell error %2).")
                                .arg(QFileInfo(shortcutPath).completeBaseName())
                                .arg(reinterpret_cast<INT_PTR>(result)));
         return false;
@@ -1199,7 +1199,7 @@ bool WindowsBackend::performSystemAction(const QString &id, QString *error)
     }
 
     if (!succeeded) {
-        assignError(error, QStringLiteral("Windows could not perform '%1': %2").arg(id, win32Error()));
+        assignError(error, QStringLiteral("Windows couldn't perform '%1': %2").arg(id, win32Error()));
         return false;
     }
     if (error)
@@ -1226,7 +1226,7 @@ bool WindowsBackend::setStartOnLogin(bool enabled, QString *error)
         const QString executable = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
         const QString temporary = QFileInfo(QDir::tempPath()).canonicalFilePath();
         if (executable.isEmpty() || !QFileInfo(executable).isExecutable()) {
-            assignError(error, QStringLiteral("The Arcade Wheel executable could not be located."));
+            assignError(error, QStringLiteral("The Arcade Wheel executable couldn't be located."));
             return false;
         }
         if (!temporary.isEmpty() && (executable.compare(temporary, Qt::CaseInsensitive) == 0 ||
@@ -1240,7 +1240,7 @@ bool WindowsBackend::setStartOnLogin(bool enabled, QString *error)
                                                REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, nullptr,
                                                &key, nullptr);
     if (openResult != ERROR_SUCCESS) {
-        assignError(error, QStringLiteral("Could not open the Windows login settings: %1")
+        assignError(error, QStringLiteral("Couldn't open the Windows login settings: %1")
                                .arg(win32Error(static_cast<DWORD>(openResult))));
         return false;
     }
@@ -1258,7 +1258,7 @@ bool WindowsBackend::setStartOnLogin(bool enabled, QString *error)
     }
     RegCloseKey(key);
     if (result != ERROR_SUCCESS) {
-        assignError(error, QStringLiteral("Could not update Windows start-on-login: %1")
+        assignError(error, QStringLiteral("Couldn't update Windows start-on-login: %1")
                                .arg(win32Error(static_cast<DWORD>(result))));
         return false;
     }

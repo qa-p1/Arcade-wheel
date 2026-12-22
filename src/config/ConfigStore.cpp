@@ -497,7 +497,7 @@ QJsonObject ConfigStore::load(const QVector<DiscoveredApplication> &applications
         // the migration again and give ID-less entries different IDs.
         QString saveError;
         if (!writeJson(config, m_path, &saveError) && error)
-            *error = QStringLiteral("The configuration was upgraded but could not be saved: %1").arg(saveError);
+            *error = QStringLiteral("The configuration was upgraded but couldn't be saved: %1").arg(saveError);
     }
     if (config.isEmpty()) {
         const auto backup = m_path + QStringLiteral(".invalid-") + freshId() + QStringLiteral(".json");
@@ -505,14 +505,14 @@ QJsonObject ConfigStore::load(const QVector<DiscoveredApplication> &applications
         if (copied) pruneCopies(m_path, QStringLiteral(".invalid-*.json"), backup);
         if (!copied) {
             m_writeBlocked = true;
-            if (error) *error = QStringLiteral("%1. The original configuration could not be backed up; changes will not be saved.").arg(readError);
+            if (error) *error = QStringLiteral("%1. The original configuration couldn't be backed up; changes will not be saved.").arg(readError);
             return defaults(applications);
         }
         QString saveError;
         const auto replacement = defaults(applications);
         if (!writeJson(replacement, m_path, &saveError)) {
             m_writeBlocked = true;
-            if (error) *error = QStringLiteral("%1. Original preserved at %2. Could not write defaults: %3").arg(readError, backup, saveError);
+            if (error) *error = QStringLiteral("%1. Original preserved at %2. Couldn't write defaults: %3").arg(readError, backup, saveError);
             return replacement;
         }
         if (error) *error = QStringLiteral("%1. Original preserved at %2; defaults loaded.").arg(readError, backup);
@@ -527,7 +527,7 @@ bool ConfigStore::writeJson(const QJsonObject &config, const QString &path, QStr
     Q_UNUSED(privateFile);
 #endif
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
-        if (error) *error = QStringLiteral("Could not create configuration directory");
+        if (error) *error = QStringLiteral("Couldn't create configuration directory");
         return false;
     }
     QSaveFile file(path);

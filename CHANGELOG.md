@@ -5,6 +5,20 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Undo for lost actions.** Choosing fewer positions, clearing a position or deleting a deck shows what went and an
+  **Undo** button. Before, choosing a smaller size removed the last actions at once, for good. Choosing the larger
+  size again right away brings them back too.
+
+### Changed
+- The deck line counts the positions you have filled ("5 of 8 positions filled") instead of calling empty ones actions.
+- Error messages say "Couldn't", like every other Arcade app.
+
+### Fixed
+- **`~/` works in commands, working folders and file paths.** `~/bin/backup.sh` was reported as unavailable, because
+  no shell was there to expand it.
+- With no shortcut set, the live preview no longer shows an empty key under the wheel.
+
 ## [1.5.0] - 2026-12-15
 
 ### Added

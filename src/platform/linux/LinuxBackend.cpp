@@ -302,7 +302,7 @@ void LinuxPortalRequest::setRequestPath(const QString &path)
     unsubscribe();
     m_path = path;
     if (!subscribe(m_path)) {
-        qWarning("Arcade Wheel: could not subscribe to an XDG portal request response");
+        qWarning("Arcade Wheel: couldn't subscribe to an XDG portal request response");
     }
 }
 
@@ -556,12 +556,12 @@ bool LinuxBackend::ensureDesktopIdentity(QString *error)
                                     .toUtf8();
     QSaveFile file(path);
     if (!QDir().mkpath(QFileInfo(path).absolutePath()) || !file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size() || !file.commit()) {
-        *error = QStringLiteral("Could not create Arcade Wheel's desktop entry: %1").arg(file.errorString());
+        *error = QStringLiteral("Couldn't create Arcade Wheel's desktop entry: %1").arg(file.errorString());
         return false;
     }
     auto *entry = g_desktop_app_info_new_from_filename(path.toUtf8().constData());
     if (!entry) {
-        *error = QStringLiteral("Arcade Wheel's desktop entry could not be loaded.");
+        *error = QStringLiteral("Arcade Wheel's desktop entry couldn't be loaded.");
         return false;
     }
     g_object_unref(entry);
@@ -623,7 +623,7 @@ void LinuxBackend::ensurePortalRegistered()
                     QTimer::singleShot(500, this, &LinuxBackend::ensurePortalRegistered);
                     return;
                 }
-                emit triggerStatusChanged(QStringLiteral("Could not register Arcade Wheel with the desktop portal: %1")
+                emit triggerStatusChanged(QStringLiteral("Couldn't register Arcade Wheel with the desktop portal: %1")
                                               .arg(reply.errorMessage()));
                 return;
             }
@@ -679,7 +679,7 @@ void LinuxBackend::startPortalSession()
             }
             if (generation == m_triggerGeneration) {
                 m_sessionRequestPending = false;
-                emit triggerStatusChanged(QStringLiteral("The XDG GlobalShortcuts portal could not create a shortcut session: %1")
+                emit triggerStatusChanged(QStringLiteral("The XDG GlobalShortcuts portal couldn't create a shortcut session: %1")
                                               .arg(reply.errorMessage()));
             }
             return;
@@ -917,7 +917,7 @@ void LinuxBackend::clearActiveTrigger()
     if (isTap && isHyprland() && m_bindingInstalled && m_luaBinding) {
         QString error;
         if (!replayTriggerTap(&error)) {
-            emit triggerStatusChanged(QStringLiteral("Could not pass the short tap to the active app: %1")
+            emit triggerStatusChanged(QStringLiteral("Couldn't pass the short tap to the active app: %1")
                                           .arg(error));
         }
     }
@@ -973,7 +973,7 @@ bool LinuxBackend::prepareOverlay(QQuickWindow *window, QString *error)
     if (QGuiApplication::platformName().contains(QStringLiteral("wayland"), Qt::CaseInsensitive)) {
         LayerShellQt::Window *layerWindow = LayerShellQt::Window::get(window);
         if (!layerWindow) {
-            if (error) *error = QStringLiteral("LayerShellQt could not attach the overlay to the Wayland layer shell.");
+            if (error) *error = QStringLiteral("LayerShellQt couldn't attach the overlay to the Wayland layer shell.");
             return false;
         }
         layerWindow->setLayer(LayerShellQt::Window::LayerOverlay);
@@ -1133,7 +1133,7 @@ bool LinuxBackend::launchDesktopEntry(const DesktopEntry &entry, bool focusExist
     GError *launchError = nullptr;
     const bool launched = g_app_info_launch(G_APP_INFO(info), nullptr, nullptr, &launchError);
     if (!launched && error)
-        *error = QStringLiteral("Could not launch %1: %2").arg(entry.application.name, launchError ? QString::fromUtf8(launchError->message) : QStringLiteral("unknown desktop error"));
+        *error = QStringLiteral("Couldn't launch %1: %2").arg(entry.application.name, launchError ? QString::fromUtf8(launchError->message) : QStringLiteral("unknown desktop error"));
     if (launchError) g_error_free(launchError);
     g_object_unref(info);
     return launched;
@@ -1252,7 +1252,7 @@ bool LinuxBackend::performSystemAction(const QString &id, QString *error)
         QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
         if (pictures.isEmpty()) pictures = QDir::homePath() + QStringLiteral("/Pictures");
         if (!QDir().mkpath(pictures)) {
-            if (error) *error = QStringLiteral("The Pictures directory could not be created.");
+            if (error) *error = QStringLiteral("The Pictures directory couldn't be created.");
             return false;
         }
         const QString file = QDir(pictures).filePath(
@@ -1390,7 +1390,7 @@ bool LinuxBackend::setStartOnLogin(bool enabled, QString *error)
     if (existed) {
         QFile current(path);
         if (!current.open(QIODevice::ReadOnly)) {
-            if (error) *error = QStringLiteral("Could not read the existing Arcade Wheel autostart entry.");
+            if (error) *error = QStringLiteral("Couldn't read the existing Arcade Wheel autostart entry.");
             return false;
         }
         previous = current.readAll();
@@ -1403,11 +1403,11 @@ bool LinuxBackend::setStartOnLogin(bool enabled, QString *error)
         if (!existed) return true;
         const QString backup = path + QStringLiteral(".backup-") + QString::number(QDateTime::currentMSecsSinceEpoch());
         if (!ownEntry && !QFile::copy(path, backup)) {
-            if (error) *error = QStringLiteral("Could not back up the Arcade Wheel autostart entry; it was not removed.");
+            if (error) *error = QStringLiteral("Couldn't back up the Arcade Wheel autostart entry; it was not removed.");
             return false;
         }
         if (!QFile::remove(path)) {
-            if (error) *error = QStringLiteral("Could not remove the Arcade Wheel autostart entry.");
+            if (error) *error = QStringLiteral("Couldn't remove the Arcade Wheel autostart entry.");
             return false;
         }
         return !QFile::exists(path);
@@ -1419,7 +1419,7 @@ bool LinuxBackend::setStartOnLogin(bool enabled, QString *error)
                                              : imagePath)
                                    .canonicalFilePath();
     if (executable.isEmpty() || !QFileInfo(executable).isExecutable()) {
-        if (error) *error = QStringLiteral("The running Arcade Wheel executable could not be located.");
+        if (error) *error = QStringLiteral("The running Arcade Wheel executable couldn't be located.");
         return false;
     }
     for (const QString &root : {QStringLiteral("/tmp"), QStringLiteral("/var/tmp"), QStringLiteral("/run")}) {
@@ -1430,7 +1430,7 @@ bool LinuxBackend::setStartOnLogin(bool enabled, QString *error)
     }
     const QFileInfo target(path);
     if (!QDir().mkpath(target.absolutePath())) {
-        if (error) *error = QStringLiteral("Could not create the per-user autostart directory.");
+        if (error) *error = QStringLiteral("Couldn't create the per-user autostart directory.");
         return false;
     }
     const QByteArray contents = QStringLiteral("[Desktop Entry]\n"
@@ -1446,22 +1446,22 @@ bool LinuxBackend::setStartOnLogin(bool enabled, QString *error)
     if (existed && !ownEntry) {
         const QString backup = path + QStringLiteral(".backup-") + QString::number(QDateTime::currentMSecsSinceEpoch());
         if (!QFile::copy(path, backup)) {
-            if (error) *error = QStringLiteral("Could not back up the existing Arcade Wheel autostart entry; it was not changed.");
+            if (error) *error = QStringLiteral("Couldn't back up the existing Arcade Wheel autostart entry; it was not changed.");
             return false;
         }
     }
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        if (error) *error = QStringLiteral("Could not write the Arcade Wheel autostart entry: %1").arg(file.errorString());
+        if (error) *error = QStringLiteral("Couldn't write the Arcade Wheel autostart entry: %1").arg(file.errorString());
         return false;
     }
     if (file.write(contents) != contents.size() || !file.commit()) {
-        if (error) *error = QStringLiteral("Could not save the Arcade Wheel autostart entry: %1").arg(file.errorString());
+        if (error) *error = QStringLiteral("Couldn't save the Arcade Wheel autostart entry: %1").arg(file.errorString());
         return false;
     }
     QFile verify(path);
     if (!verify.open(QIODevice::ReadOnly) || verify.readAll() != contents) {
-        if (error) *error = QStringLiteral("The Arcade Wheel autostart entry could not be verified after writing.");
+        if (error) *error = QStringLiteral("The Arcade Wheel autostart entry couldn't be verified after writing.");
         return false;
     }
     return true;
@@ -1511,7 +1511,7 @@ bool LinuxBackend::launchDetached(const QString &program,
         return false;
     }
     if (!QProcess::startDetached(executable, arguments, workingDirectory)) {
-        if (error) *error = QStringLiteral("Could not start %1.").arg(program);
+        if (error) *error = QStringLiteral("Couldn't start %1.").arg(program);
         return false;
     }
     return true;
@@ -1685,7 +1685,7 @@ QString LinuxBackend::shortcutConflict(const QString &shortcut) const
     const int mask = shortcutMask(parts);
     QString response;
     if (!sendHyprlandCommand(QStringLiteral("binds"), &response, true))
-        return QStringLiteral("Could not check desktop shortcuts. Try again when Hyprland is available.");
+        return QStringLiteral("Couldn't check desktop shortcuts. Try again when Hyprland is available.");
     QStringList conflicts;
     auto bindings = QJsonDocument::fromJson(response.toUtf8()).array();
     for (const auto &displaced : m_displacedBindings) bindings.append(displaced);
@@ -1796,7 +1796,7 @@ bool LinuxBackend::installHyprlandBinding(QString *error)
         return false;
     }
     if (!sendHyprlandCommand(QStringLiteral("binds"), &response, true)) {
-        if (error) *error = QStringLiteral("Could not read Hyprland shortcuts.");
+        if (error) *error = QStringLiteral("Couldn't read Hyprland shortcuts.");
         return false;
     }
     QJsonArray displaced;
@@ -1828,7 +1828,7 @@ bool LinuxBackend::installHyprlandBinding(QString *error)
                                         : QStringLiteral("keyword unbind %1, %2").arg(modifierText(mask), bind.value(QStringLiteral("key")).toString());
             if (!sendHyprlandCommand(command, &response) || response.trimmed() != QStringLiteral("ok")) {
                 removeHyprlandBinding();
-                if (error) *error = QStringLiteral("Could not override the desktop shortcut: %1").arg(response);
+                if (error) *error = QStringLiteral("Couldn't override the desktop shortcut: %1").arg(response);
                 return false;
             }
             removed.insert(normalizedKey);
@@ -1870,7 +1870,7 @@ bool LinuxBackend::installHyprlandBinding(QString *error)
     }
     removeHyprlandBinding();
     const QString cause = legacyResponse.contains(QStringLiteral("non-legacy")) ? response : legacyResponse;
-    if (error) *error = QStringLiteral("Hyprland could not bind %1: %2").arg(m_shortcutSetting, cause);
+    if (error) *error = QStringLiteral("Hyprland couldn't bind %1: %2").arg(m_shortcutSetting, cause);
     return false;
 }
 

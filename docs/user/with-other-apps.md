@@ -16,6 +16,10 @@ Choose a Box tool or a saved pipeline in the Arcade action picker. When the acti
 
 Use a compatible Clipboard action from a slot, or choose clipboard input for an action that accepts it. Wheel snapshots the current clipboard only when you invoke the action; it does not alter the clipboard with returned results. Clipboard applies its own device and privacy rules.
 
+## Arcade Control
+
+Compatible Control actions can be saved in slots. When Control is installed, the application picker also uses its record of the apps you open most for its **Suggested** list.
+
 ## Arcade Find
 
 Compatible actions published by Find appear in the Arcade action picker and can be saved into a slot. Find owns search and its results; Wheel shows the action's status and result message when it runs.
@@ -34,4 +38,4 @@ Compatible Shelf actions can be saved in slots, including actions that open Shel
 
 ## Arcade Tools
 
-Tools can install, update or remove Wheel from its **Apps** tab. When Tools is running, it can host Wheel's tray controls inside the shared Arcade tray icon; Wheel keeps its own tray icon when Tools is closed. The Connected Apps page can also offer a **Get** link for an Arcade app that is not installed.
+Tools can install, update or remove Wheel from its **Apps** tab. When Tools is running, it can host Wheel's tray controls inside the shared Arcade tray icon; Wheel keeps its own tray icon when Tools is closed. The Connected Apps page can also offer an **Install** link for an Arcade app that is not installed.

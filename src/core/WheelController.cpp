@@ -561,12 +561,49 @@ bool WheelController::commit(QJsonObject updated, bool triggerChanged, Persist p
         m_saveTimer.stop();
     }
     m_config = updated;
+    // Undo puts the decks back as they were, so a later deck edit ends it instead of being thrown away with it.
+    if (!m_undoDecks.isEmpty() && decks() != m_undoAfter) forgetDeckUndo();
     m_deckIndex = std::clamp(m_deckIndex, 0, std::max(0, deckCount() - 1));
     m_dispatcher.arcade().apply(m_config.value("link").toObject());
     m_sounds.apply(m_config.value(QStringLiteral("sound")).toObject());
     if (triggerChanged) m_backend->configureTrigger(m_config.value(QStringLiteral("trigger")).toObject());
     emit configChanged();
     emit currentDeckChanged();
+    return true;
+}
+
+static bool isEmptyAction(const QJsonObject &action)
+{
+    const QString type = action.value(QStringLiteral("type")).toString();
+    return type.isEmpty() || type == QLatin1String("none");
+}
+
+void WheelController::offerDeckUndo(const QJsonArray &before, int deckIndex, const QString &message)
+{
+    m_undoDecks = before;
+    m_undoAfter = decks();
+    m_undoDeckIndex = deckIndex;
+    emit deckUndoChanged();
+    emit deckChangeUndoable(message);
+}
+
+void WheelController::forgetDeckUndo()
+{
+    if (m_undoDecks.isEmpty()) return;
+    m_undoDecks = {};
+    m_undoAfter = {};
+    emit deckUndoChanged();
+}
+
+bool WheelController::undoDeckChange()
+{
+    if (m_undoDecks.isEmpty()) return false;
+    const int index = m_undoDeckIndex;
+    auto updated = m_config;
+    updated.insert(QStringLiteral("decks"), m_undoDecks);
+    if (!commit(updated)) return false;
+    forgetDeckUndo();
+    selectDeck(index);
     return true;
 }
 
@@ -659,12 +696,18 @@ void WheelController::deleteDeck(const QString &deckId)
     if (all.size() <= 1) return;
     const int index = deckIndexById(deckId);
     if (index < 0) return;
+    const auto before = all;
+    const QString name = all.at(index).toObject().value(QStringLiteral("name")).toString();
     all.removeAt(index);
     auto updated = m_config;
     updated.insert(QStringLiteral("decks"), all);
     const int previous = m_deckIndex;
     if (m_deckIndex >= index && m_deckIndex > 0) --m_deckIndex;
-    if (!commit(updated)) m_deckIndex = previous; // Nothing was deleted.
+    if (!commit(updated)) {
+        m_deckIndex = previous; // Nothing was deleted.
+        return;
+    }
+    offerDeckUndo(before, index, QStringLiteral("Deleted “%1”.").arg(name));
 }
 
 void WheelController::moveDeck(int from, int to)
@@ -686,15 +729,22 @@ void WheelController::resizeDeck(const QString &deckId, int size)
     if (index < 0) return;
     size = std::clamp(size, 4, 8);
     auto all = decks();
+    const auto before = all;
     auto deck = all.at(index).toObject();
     auto actions = deck.value(QStringLiteral("actions")).toArray();
-    while (actions.size() < size) actions.append(ConfigStore::emptyAction());
-    while (actions.size() > size) actions.removeLast();
+    int lost = 0;
+    // Going back to a larger size right after a smaller one brings the cut actions back too.
+    const auto cut = m_undoDecks.at(index).toObject();
+    const auto kept = cut.value(QStringLiteral("id")) == deck.value(QStringLiteral("id")) ? cut.value(QStringLiteral("actions")).toArray() : QJsonArray{};
+    while (actions.size() < size) actions.append(actions.size() < kept.size() ? kept.at(actions.size()) : QJsonValue(ConfigStore::emptyAction()));
+    while (actions.size() > size)
+        if (!isEmptyAction(actions.takeAt(actions.size() - 1).toObject())) ++lost;
     deck.insert(QStringLiteral("actions"), actions);
     all.replace(index, deck);
     auto updated = m_config;
     updated.insert(QStringLiteral("decks"), all);
-    commit(updated);
+    if (commit(updated) && lost > 0)
+        offerDeckUndo(before, index, lost == 1 ? QStringLiteral("Removed 1 action.") : QStringLiteral("Removed %1 actions.").arg(lost));
 }
 
 bool WheelController::setAction(const QString &deckId, int slot, const QVariantMap &action)
@@ -702,6 +752,7 @@ bool WheelController::setAction(const QString &deckId, int slot, const QVariantM
     const int index = deckIndexById(deckId);
     if (index < 0) return false;
     auto all = decks();
+    const auto before = all;
     auto deck = all.at(index).toObject();
     auto actions = deck.value(QStringLiteral("actions")).toArray();
     if (slot < 0 || slot >= actions.size()) return false;
@@ -709,12 +760,16 @@ bool WheelController::setAction(const QString &deckId, int slot, const QVariantM
     replacement.insert(QStringLiteral("id"), actions.at(slot).toObject().value(QStringLiteral("id")).toString());
     if (!replacement.value(QStringLiteral("payload")).isObject())
         replacement.insert(QStringLiteral("payload"), QJsonObject{});
+    const auto cleared = actions.at(slot).toObject();
     actions.replace(slot, replacement);
     deck.insert(QStringLiteral("actions"), actions);
     all.replace(index, deck);
     auto updated = m_config;
     updated.insert(QStringLiteral("decks"), all);
-    return commit(updated);
+    if (!commit(updated)) return false;
+    if (isEmptyAction(replacement) && !isEmptyAction(cleared))
+        offerDeckUndo(before, index, QStringLiteral("Cleared “%1”.").arg(cleared.value(QStringLiteral("name")).toString()));
+    return true;
 }
 
 bool WheelController::beginLinkAction(const QVariantMap &draft, const QString &sourceName)
@@ -898,7 +953,7 @@ bool WheelController::importConfig(const QString &urlOrPath)
                 if (m_savePending && !m_store.save(m_config, &error)) return false;
                 QString backup;
                 if (!m_store.backupCurrent(&backup, &error)) {
-                    error = QStringLiteral("Could not back up current settings; import was not applied: %1").arg(error);
+                    error = QStringLiteral("Couldn't back up current settings; import was not applied: %1").arg(error);
                     return false;
                 }
                 return m_store.save(imported, &error);
@@ -1058,7 +1113,7 @@ bool WheelController::applyShortcut(const QString &shortcut, bool overrideConfli
     if (!registration.value("applied").toBool() && registration.value("via").toString() != u"manual") {
         commit(previous, true);
         m_shortcutFailureCode = QStringLiteral("unavailable");
-        reportError(registration.value("hint").toString(QStringLiteral("Could not register the shortcut.")));
+        reportError(registration.value("hint").toString(QStringLiteral("Couldn't register the shortcut.")));
         return false;
     }
     m_shortcutFailureCode.clear();

@@ -57,6 +57,8 @@ Rectangle {
     }
     Component.onCompleted: { root.showPage(root.wheelPage); root.syncLinkDraft(); }
     Shortcut { sequences: [StandardKey.Close]; onActivated: root.Window.window.close() }
+    // What the last deck change took away, for the toast that offers Undo.
+    property string undoMessage: ""
     // Escape goes back one step. An open dialog, menu or the action editor takes
     // the key for itself (closePolicy); a text field gives its focus back first;
     // at the top of Settings it closes the window.
@@ -72,6 +74,7 @@ Rectangle {
         target: root.controller
         function onCurrentDeckChanged() { if (root.selectedSlot >= root.activeActions.length) root.selectedSlot = -1; }
         function onLinkDraftChanged() { root.syncLinkDraft(); }
+        function onDeckChangeUndoable(message) { root.undoMessage = message; toast.show(message, "info"); }
         function onLastErrorChanged() {
             if (root.controller.lastError.length) toast.show(root.controller.lastError, "error");
         }
@@ -384,7 +387,9 @@ Rectangle {
                     Label {
                         id: deckMeta
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.activeActions.length === 1 ? "1 action" : root.activeActions.length + " actions"
+                        // Empty positions are not actions.
+                        readonly property int filled: root.activeActions.filter(a => a.type !== "none").length
+                        text: filled + " of " + root.activeActions.length + " positions filled"
                         kind: "small"; color: Theme.muted
                     }
                     Button {
@@ -445,6 +450,7 @@ Rectangle {
                             spacing: Theme.space6
                             KeyCombo {
                                 anchors.horizontalCenter: parent.horizontalCenter
+                                visible: !!root.controller.config.trigger.shortcut
                                 small: true
                                 keys: root.controller.shortcutForKit(root.controller.config.trigger.shortcut).split("+")
                             }
@@ -846,5 +852,11 @@ Rectangle {
         anchors.right: parent.right; anchors.bottom: parent.bottom
         anchors.margins: Theme.space16
         onDismissed: root.controller.clearError()
+        Button {
+            objectName: "deckUndoButton"
+            visible: root.controller.deckUndoAvailable && toast.text === root.undoMessage
+            text: "Undo"; small: true
+            onClicked: { if (root.controller.undoDeckChange()) toast.hide(); }
+        }
     }
 }

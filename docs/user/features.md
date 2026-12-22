@@ -8,7 +8,7 @@ since: 0.3.0
 
 ## Arrange actions into decks
 
-A deck has up to eight radial slots. Create as many decks as you need, name them, duplicate them, move them earlier or later, and delete them. The first **Applications** deck is filled with up to six installed graphical apps; empty slots are ready to edit. Choose a slot in **Settings → Your wheel** to add, replace or clear an action.
+A deck has up to eight radial slots. Create as many decks as you need, name them, duplicate them, move them earlier or later, and delete them. The first **Applications** deck is filled with up to six installed graphical apps; empty slots are ready to edit. Choose a slot in **Settings → Your wheel** to add, replace or clear an action. Clearing a slot, deleting a deck or choosing fewer positions offers **Undo** right after it.
 
 Scroll while holding the trigger to switch decks. Decks wrap around by default; **Settings → Behaviour** can turn wrapping off or reverse scroll direction. The wheel shows the current deck and its position in the deck list.
 
@@ -20,7 +20,7 @@ The action picker can launch or focus an application, run a command with argumen
 - **Media:** play or pause, next, previous, stop, volume up, volume down and mute.
 - **Desktop** (Hyprland): fullscreen, float, pin, center or close the active window, move focus left, right, up or down, go to the next, previous or last workspace, and move the window to the next or previous workspace.
 
-What a system can run varies: macOS runs suspend (sleep), log out, restart, power off, screenshot and the three volume actions, and asks once for permission to control System Events; Windows has no desktop actions. Commands run as a program and argument list, not through a shell; use `sh -c` explicitly if a shell command is needed.
+What a system can run varies: macOS runs suspend (sleep), log out, restart, power off, screenshot and the three volume actions, and asks once for permission to control System Events; Windows has no desktop actions. Commands run as a program and argument list, not through a shell; use `sh -c` explicitly if a shell command is needed. `~/` at the start of a path means your home folder.
 
 When you fill a slot with an application, the picker lists a few **Suggested** apps first: the ones you use most according to Arcade Control (when it is installed), and the ones you picked before. Apps already on the deck are left out. Without Control the suggestions come from your own picks only, and a search always lists every match alphabetically.
 

@@ -155,6 +155,71 @@ private slots:
         QTRY_COMPARE(backend.systemActions, QStringList{"test:warp"});
         QCOMPARE(backend.moves.last(), QPointF(9, 9));
     }
+    // ---- Undo for deck changes that take actions away -------------------------
+    void cutPositionsClearedSlotsAndDeletedDecksComeBack()
+    {
+        QTemporaryDir dir;
+        ControllerBackend backend;
+        WheelController controller(&backend, nullptr, dir.filePath("config.json"));
+        controller.initialize();
+        const QString deck = controller.currentDeck().value("id").toString();
+        controller.resizeDeck(deck, 8);
+        for (int i = 0; i < 8; ++i)
+            QVERIFY(controller.setAction(deck, i, {{"type", "url"}, {"name", QString("Site %1").arg(i)}, {"payload", QVariantMap{{"url", "https://example.com/"}}}}));
+        const auto names = [&] {
+            QStringList out;
+            for (const auto &action : controller.currentDeck().value("actions").toList()) out << action.toMap().value("name").toString();
+            return out;
+        };
+        const QStringList all = names();
+        QVERIFY(!controller.deckUndoAvailable());
+        QVERIFY(!controller.undoDeckChange());
+        QSignalSpy offers(&controller, &WheelController::deckChangeUndoable);
+
+        controller.resizeDeck(deck, 5);
+        QCOMPARE(names().size(), 5);
+        QCOMPARE(offers.takeLast().first().toString(), QString("Removed 3 actions."));
+        QVERIFY(controller.undoDeckChange());
+        QCOMPARE(names(), all);
+        QVERIFY(!controller.deckUndoAvailable());
+
+        // Choosing the larger size again does the same.
+        controller.resizeDeck(deck, 6);
+        controller.resizeDeck(deck, 8);
+        QCOMPARE(names(), all);
+
+        QVERIFY(controller.setAction(deck, 2, {{"type", "none"}, {"name", ""}}));
+        QCOMPARE(offers.takeLast().first().toString(), QString("Cleared “Site 2”."));
+        QVERIFY(controller.undoDeckChange());
+        QCOMPARE(names(), all);
+
+        controller.createDeck();
+        controller.selectDeck(0);
+        const int decks = controller.deckCount();
+        const QString name = controller.currentDeck().value("name").toString();
+        controller.deleteDeck(deck);
+        QCOMPARE(controller.deckCount(), decks - 1);
+        QCOMPARE(offers.takeLast().first().toString(), QString("Deleted “%1”.").arg(name));
+        QVERIFY(controller.undoDeckChange());
+        QCOMPARE(controller.deckCount(), decks);
+        QCOMPARE(controller.currentDeck().value("id").toString(), deck);
+        QCOMPARE(names(), all);
+
+        // A later edit is never thrown away by an older undo.
+        controller.resizeDeck(deck, 7);
+        QVERIFY(controller.deckUndoAvailable());
+        controller.setDeckName(deck, "Renamed");
+        QVERIFY(!controller.deckUndoAvailable());
+        QVERIFY(!controller.undoDeckChange());
+        QCOMPARE(controller.currentDeck().value("name").toString(), QString("Renamed"));
+
+        // Cutting only empty positions loses nothing, so there is nothing to undo.
+        controller.resizeDeck(deck, 8);
+        offers.clear();
+        controller.resizeDeck(deck, 7);
+        QVERIFY(offers.isEmpty());
+        QVERIFY(!controller.deckUndoAvailable());
+    }
     // ---- Sounds (Link SPEC §8.8) --------------------------------------------
 
     void soundsFollowTheWheel()

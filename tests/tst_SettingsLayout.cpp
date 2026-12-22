@@ -209,6 +209,48 @@ private slots:
         }
         QVERIFY2(failures.isEmpty(), qPrintable(failures.join(u'\n')));
     }
+    // Fewer positions than actions: a toast says what went and its Undo brings it back.
+    void cutActionsOfferUndo()
+    {
+        QTemporaryDir dir;
+        LayoutBackend backend;
+        WheelController controller(&backend, nullptr, dir.filePath("config.json"));
+        controller.initialize();
+        QQuickView overlay;
+        controller.setOverlayView(&overlay);
+        const QString deck = controller.currentDeck().value("id").toString();
+        controller.resizeDeck(deck, 8);
+        for (int i = 0; i < 6; ++i)
+            QVERIFY(controller.setAction(deck, i, {{"type", "url"}, {"name", QString("Site %1").arg(i)}, {"payload", QVariantMap{{"url", "https://example.com/"}}}}));
+        QQuickView settings;
+        settings.setResizeMode(QQuickView::SizeRootObjectToView);
+        settings.engine()->addImageProvider(QStringLiteral("icons"), new IconImageProvider);
+        settings.setInitialProperties({{QStringLiteral("controller"), QVariant::fromValue(&controller)}});
+        settings.loadFromModule("ArcadeWheel", "SettingsWindow");
+        QCOMPARE(settings.status(), QQuickView::Ready);
+        settings.resize(1080, 720);
+        settings.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&settings));
+        QVERIFY(QMetaObject::invokeMethod(settings.rootObject(), "showPage", Q_ARG(QVariant, 2)));
+        auto *toast = itemNamed(settings.contentItem(), QStringLiteral("settingsToast"));
+        auto *undo = itemNamed(settings.contentItem(), QStringLiteral("deckUndoButton"));
+        QVERIFY(toast);
+        QVERIFY(undo);
+        QVERIFY(!undo->isVisible());
+        controller.resizeDeck(deck, 4);
+        QVERIFY(undo->isVisible());
+        QCOMPARE(toast->property("text").toString(), QStringLiteral("Removed 2 actions."));
+        QTest::qWait(300);
+        const QString shots = qEnvironmentVariable("ARCADE_WHEEL_SHOTS");
+        if (!shots.isEmpty()) {
+            QDir().mkpath(shots);
+            QVERIFY(settings.grabWindow().save(QDir(shots).filePath(QStringLiteral("deck-undo.png"))));
+        }
+        QTest::mouseClick(&settings, Qt::LeftButton, {}, undo->mapToScene(QPointF(undo->width() / 2, undo->height() / 2)).toPoint());
+        QTRY_COMPARE(controller.currentDeck().value("actions").toList().size(), 8);
+        QCOMPARE(controller.currentDeck().value("actions").toList().at(5).toMap().value("name").toString(), QStringLiteral("Site 5"));
+        QVERIFY(!toast->isVisible());
+    }
     // The first-run prompt on the kit: Link's shared strings, the main
     // action rightmost and in Wheel's accent, both options.
     void installPromptUsesTheKit()

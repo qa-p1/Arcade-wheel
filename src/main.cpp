@@ -390,7 +390,7 @@ int main(int argc, char **argv)
     server.setSocketOptions(QLocalServer::UserAccessOption);
     QLocalServer::removeServer(serverName); // a dead process may leave its socket behind
     if (!server.listen(serverName)) {
-        QTextStream(stderr) << "Arcade Wheel could not open its command socket: " << server.errorString() << '\n';
+        QTextStream(stderr) << "Arcade Wheel couldn't open its command socket: " << server.errorString() << '\n';
         return 1;
     }
     // Started at login or by Tools, stderr often goes to /dev/null: keep
@@ -618,7 +618,7 @@ int main(int argc, char **argv)
         successor.setArguments({QStringLiteral("--restarting")});
         ArcadeLink::detachFromImage(successor);
         if (!successor.startDetached()) {
-            const QString message = QStringLiteral("Arcade Wheel could not start a new instance, so it kept running.");
+            const QString message = QStringLiteral("Arcade Wheel couldn't start a new instance, so it kept running.");
             if (tray.isVisible()) tray.showMessage(QStringLiteral("Arcade Wheel"), message, QSystemTrayIcon::Warning, 3000);
             QTextStream(stderr) << message << '\n';
             return;

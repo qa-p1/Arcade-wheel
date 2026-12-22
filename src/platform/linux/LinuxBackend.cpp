@@ -256,11 +256,12 @@ LinuxPortalRequest::LinuxPortalRequest(const QDBusConnection &bus,
                                        const QString &portalService,
                                        const QString &predictedPath,
                                        QObject *parent,
-                                       Completion completion)
+                                       Completion completion,
+                                       int timeoutMs)
     : QObject(parent), m_bus(bus), m_portalService(portalService), m_completion(std::move(completion))
 {
     setRequestPath(predictedPath);
-    QTimer::singleShot(30000, this, [this] {
+    QTimer::singleShot(timeoutMs, this, [this] {
         if (m_finished) return;
         QDBusMessage close = QDBusMessage::createMethodCall(m_portalService, m_path,
                                                             QString::fromLatin1(kRequestInterface), QStringLiteral("Close"));
@@ -716,7 +717,9 @@ void LinuxBackend::bindPortalShortcut(const QString &sessionHandle, quint64 gene
                 else ++it;
             }
             portalRequestFinished(PortalRequestKind::BindShortcuts, generation, path, response, results);
-        });
+        },
+        // The desktop may be asking the person to confirm the shortcut: time to find and read the question.
+        120000);
     m_portalRequests.insert(request);
 
     PortalShortcut shortcut;
@@ -1476,7 +1479,7 @@ bool LinuxBackend::startOnLogin() const
 QJsonObject LinuxBackend::shortcutRegistration() const
 {
     if (m_bindingInstalled) return {{"applied", true}, {"via", "hyprland-runtime"}};
-    if (m_triggerSupported) return {{"applied", true}, {"via", "portal"}};
+    if (m_triggerSupported && !m_portalOwner.isEmpty()) return {{"applied", true}, {"via", "portal"}};
     return {{"applied", false}, {"via", "manual"}, {"hint", "Bind arcade-wheel --show in Settings → Keyboard. Wheel saved the requested trigger; portal approval may still be pending."}};
 }
 

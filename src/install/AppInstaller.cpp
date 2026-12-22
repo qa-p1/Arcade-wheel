@@ -187,7 +187,12 @@ Choice ask(const Engine::Detection &d, const QString &version, bool managed, con
     Choice choice;
     choice.options.startAtLogin = loginEnabled(d.receipt);
     const auto kind = AppInstaller::promptKind(d, version);
+#ifdef Q_OS_MACOS
+    // Neither option applies there: Settings turns on start at login, and a disk image isn't deleted.
+    const bool optionsShown = false;
+#else
     const bool optionsShown = kind == u"notInstalled" || kind == u"older";
+#endif
     // The kit prompt (qml/install/InstallPrompt.qml), built only while it asks.
     // Where the QML module is absent (the unit tests), the Qt Widgets prompt below.
     {

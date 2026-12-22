@@ -270,6 +270,8 @@ bool MacOSBackend::setStartOnLogin(bool enabled, QString *error)
         if (@available(macOS 13.0, *)) {
             NSError *nativeError = nil;
             SMAppService *service = [SMAppService mainAppService];
+            // Unregistering what isn't registered is an error to macOS; here it is already done.
+            if (!enabled && service.status == SMAppServiceStatusNotRegistered) return true;
             const BOOL ok = enabled ? [service registerAndReturnError:&nativeError]
                                     : [service unregisterAndReturnError:&nativeError];
             if (!ok) assignError(error, QString::fromNSString([nativeError localizedDescription]));

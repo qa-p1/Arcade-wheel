@@ -18,6 +18,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - **`~/` works in commands, working folders and file paths.** `~/bin/backup.sh` was reported as unavailable, because
   no shell was there to expand it.
 - With no shortcut set, the live preview no longer shows an empty key under the wheel.
+- **Commands work without a screen on Linux.** Over SSH, `arcade-wheel --version`, `--help`, `--settings-export` and
+  the silent install commands crashed. Commands that need the desktop now say so.
+- When the desktop asks you to confirm the shortcut, you have two minutes instead of 30 seconds.
+- Windows: opening an app that is already running brings its window to the front, not a hidden helper window or the
+  desktop, and pressing Escape to close the wheel no longer also reaches the app below.
+- Windows: switching start at login no longer leaves a backup file behind.
+- macOS: turning start at login off when it is already off is no longer an error, and the install window no longer
+  shows two options that did nothing there.
 
 ## [1.5.0] - 2026-12-15
 

@@ -29,6 +29,7 @@
 
 #include <commctrl.h>
 #include <commoncontrols.h>
+#include <dwmapi.h>
 #include <powrprof.h>
 #include <shlobj.h>
 #include <shellapi.h>
@@ -256,6 +257,8 @@ bool installedLogin(AppInstaller::Engine::Environment environment, QJsonObject r
         if (enabled && !existed) QFile::remove(path);
         return false;
     }
+    // Only needed to undo a failed change.
+    if (!backup.isEmpty()) QFile::remove(backup);
     // Remove the historical Run entry so the app starts exactly once.
     HKEY key = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKey, 0, KEY_SET_VALUE, &key) == ERROR_SUCCESS) {
@@ -490,9 +493,27 @@ struct ExistingWindowSearch {
     HWND window = nullptr;
 };
 
+// A window a person would call the app's window: on screen, with a title, and not a dialog's owner-drawn helper,
+// a tool window, a suspended Store window (cloaked) or the desktop and taskbar, which File Explorer owns.
+bool isAppWindow(HWND window)
+{
+    if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER) || GetWindowTextLengthW(window) == 0)
+        return false;
+    if (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)
+        return false;
+    DWORD cloaked = 0;
+    // A window on another virtual desktop is cloaked by the shell; showing it switches there.
+    if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) &&
+        (cloaked & ~static_cast<DWORD>(DWM_CLOAKED_SHELL)))
+        return false;
+    wchar_t name[64]{};
+    GetClassNameW(window, name, 64);
+    return std::wcscmp(name, L"Progman") != 0 && std::wcscmp(name, L"WorkerW") != 0;
+}
+
 BOOL CALLBACK findExistingWindow(HWND window, LPARAM parameter)
 {
-    if (!IsWindowVisible(window))
+    if (!isAppWindow(window))
         return TRUE;
 
     auto *search = reinterpret_cast<ExistingWindowSearch *>(parameter);
@@ -528,6 +549,12 @@ bool raiseWindow(HWND window)
         ShowWindow(window, SW_RESTORE);
     else
         ShowWindow(window, SW_SHOW);
+    // Windows lets only the process with the last input change the foreground window, and the wheel never takes
+    // focus. An empty mouse event, which moves and clicks nothing, counts as that input.
+    INPUT input{};
+    input.type = INPUT_MOUSE;
+    input.mi.dwExtraInfo = kOwnInjectedExtraInfo;
+    SendInput(1, &input, sizeof(input));
     BringWindowToTop(window);
     SetForegroundWindow(window);
     return true;
@@ -931,6 +958,7 @@ void WindowsBackend::configureTrigger(const QJsonObject &trigger)
         return;
     }
 
+    m_swallowEscape = false;
     m_triggerVirtualKey = parsed.key;
     m_requiredModifiers = parsed.modifiers;
     s_hookOwner = this;
@@ -1333,7 +1361,14 @@ LRESULT CALLBACK WindowsBackend::keyboardHookProc(int code, WPARAM message, LPAR
                 owner->m_overlayOpen.load(std::memory_order_acquire)) {
                 owner->m_triggerDown.store(false, std::memory_order_release);
                 owner->m_overlayOpen.store(false, std::memory_order_release);
+                owner->m_swallowEscape = true;
                 emit owner->triggerCancelled();
+                return 1;
+            }
+            // The rest of that key press is the wheel's too, not the app's underneath.
+            if (keyEvent->vkCode == VK_ESCAPE && owner->m_swallowEscape) {
+                if (keyUp)
+                    owner->m_swallowEscape = false;
                 return 1;
             }
             if (keyDown && matchesConfiguredKey(owner->m_triggerVirtualKey, keyEvent->vkCode) &&

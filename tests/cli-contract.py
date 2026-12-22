@@ -3,10 +3,11 @@
 
     cli-contract.py PATH/TO/arcade-wheel
 
-Not run in the authoring sandbox (needs a Qt 6.8 build); CI runs it.
+ctest runs it on Linux as CliContract.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,4 +45,16 @@ check(r.returncode == 0 and r.stdout.startswith("Arcade Wheel ") and r.stdout.sp
 r = run("--arcade-manifest")
 check(r.returncode == 0 and json.loads(r.stdout).get("id") == "arcade.wheel", "CLI-4 --arcade-manifest prints the manifest")
 check(not os.path.exists(f"{home}/.config/arcade/wheel/settings.json"), "CLI-4 --arcade-manifest creates nothing")
+
+if sys.platform == "linux":
+    # Over SSH there is no screen at all, and Qt aborts the process when it finds none.
+    for name in ("QT_QPA_PLATFORM", "DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XDG_SESSION_TYPE"):
+        env.pop(name, None)
+    for args in (["--version"], ["--help"], ["--arcade-manifest"], ["--menu"], ["--integration-status"],
+                 ["--settings-export", f"{home}/wheel.json"]):
+        r = run(*args)
+        check(r.returncode == 0 and r.stdout.strip(), f"{args[0]} works without a screen")
+    r = run("--settings")
+    check(r.returncode == 1 and "no screen found" in r.stderr, "--settings without a screen says so")
+shutil.rmtree(home, ignore_errors=True)
 sys.exit(1 if fail else 0)

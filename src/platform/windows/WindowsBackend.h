@@ -60,6 +60,7 @@ private:
     // Shared between the hook thread and GUI thread.
     std::atomic<bool> m_triggerDown{false};
     std::atomic<bool> m_overlayOpen{false};
+    bool m_swallowEscape = false; // hook thread only, while it runs
     QPointer<QQuickWindow> m_preparedOverlay;
     HWND m_preparedHwnd = nullptr;
     static std::atomic<WindowsBackend *> s_hookOwner;

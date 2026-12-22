@@ -1,6 +1,9 @@
 #include "actions/ActionDispatcher.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QQuickWindow>
+#include <QTemporaryFile>
 #include <QtTest>
 
 class FakePlatformBackend final : public PlatformBackend {
@@ -68,6 +71,25 @@ private slots:
                  QStringLiteral("Provider is unavailable"));
         QCOMPARE(dispatcher.unavailableReason({{QStringLiteral("type"), QStringLiteral("unsupported")}}),
                  QStringLiteral("Unknown action type"));
+    }
+
+    void homeShorthandWorksInFilesAndCommands()
+    {
+        FakePlatformBackend backend;
+        ActionDispatcher dispatcher(&backend);
+        const auto reason = [&](const char *type, const char *key, const QString &value) {
+            return dispatcher.unavailableReason({{QStringLiteral("type"), QString::fromLatin1(type)},
+                                                 {QStringLiteral("payload"), QJsonObject{{QString::fromLatin1(key), value}}}});
+        };
+        QCOMPARE(reason("file", "path", QStringLiteral("~")), QString());
+        QCOMPARE(reason("file", "path", QStringLiteral("~/no-such-file-for-arcade-wheel")), QStringLiteral("File or folder is missing"));
+        QTemporaryFile script(QDir::homePath() + QStringLiteral("/arcade-wheel-XXXXXX.exe"));
+        QVERIFY(script.open());
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const QString typed = QStringLiteral("~/") + QFileInfo(script.fileName()).fileName();
+        QCOMPARE(reason("command", "command", typed + QStringLiteral(" --flag")), QString());
+        QCOMPARE(reason("file", "path", typed), QString());
+        QCOMPARE(reason("command", "command", QStringLiteral("~/no-such-program-for-arcade-wheel")), QStringLiteral("Executable is unavailable"));
     }
 
     void unavailableExecutionDoesNotReachTheBackend()

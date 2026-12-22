@@ -19,6 +19,7 @@ class WheelController final : public QObject {
     Q_PROPERTY(QVariantMap currentDeck READ currentDeck NOTIFY currentDeckChanged)
     Q_PROPERTY(int currentDeckIndex READ currentDeckIndex NOTIFY currentDeckChanged)
     Q_PROPERTY(int deckCount READ deckCount NOTIFY configChanged)
+    Q_PROPERTY(bool deckUndoAvailable READ deckUndoAvailable NOTIFY deckUndoChanged)
     Q_PROPERTY(int selectedIndex READ selectedIndex NOTIFY selectedIndexChanged)
     Q_PROPERTY(qreal visualCenterX READ visualCenterX NOTIFY geometryChanged)
     Q_PROPERTY(qreal visualCenterY READ visualCenterY NOTIFY geometryChanged)
@@ -149,6 +150,9 @@ public:
     Q_INVOKABLE void deleteDeck(const QString &deckId);
     Q_INVOKABLE void moveDeck(int from, int to);
     Q_INVOKABLE void resizeDeck(const QString &deckId, int size);
+    // Puts back what the last deck change took away (a deck, cut-off positions or a cleared one).
+    Q_INVOKABLE bool undoDeckChange();
+    bool deckUndoAvailable() const { return !m_undoDecks.isEmpty(); }
     Q_INVOKABLE bool setAction(const QString &deckId, int slot, const QVariantMap &action);
     Q_INVOKABLE void moveAction(const QString &deckId, int from, int to);
     Q_INVOKABLE QString actionUnavailableReason(const QVariantMap &action) const;
@@ -180,6 +184,9 @@ signals:
     void centerGestureChanged();
     void configChanged();
     void currentDeckChanged();
+    void deckUndoChanged();
+    // A deck change just took actions away; `message` says what, and undoDeckChange() brings it back.
+    void deckChangeUndoable(const QString &message);
     void selectedIndexChanged();
     void geometryChanged();
     void overlayVisibleChanged();
@@ -220,6 +227,8 @@ private:
     void updateOverlayGeometry();
     void setSelectedIndex(int index);
     void reportError(const QString &error);
+    void offerDeckUndo(const QJsonArray &before, int deckIndex, const QString &message);
+    void forgetDeckUndo();
     static QString localPath(const QString &urlOrPath);
 
     PlatformBackend *m_backend;
@@ -247,6 +256,10 @@ private:
     QPointF m_pointerBefore;
     bool m_pointerWarped = false;
     int m_deckIndex = 0;
+    // The decks before the last change that took actions away, and right after it; empty without one.
+    QJsonArray m_undoDecks;
+    QJsonArray m_undoAfter;
+    int m_undoDeckIndex = 0;
     int m_iconGeneration = 0;
     int m_selectedIndex = -1;
     bool m_pressed = false;

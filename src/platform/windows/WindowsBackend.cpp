@@ -29,6 +29,7 @@
 
 #include <commctrl.h>
 #include <commoncontrols.h>
+#include <dwmapi.h>
 #include <powrprof.h>
 #include <shlobj.h>
 #include <shellapi.h>
@@ -183,7 +184,7 @@ bool createLoginShortcut(const QString &path, const QString &executable, QString
 {
     const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE) {
-        assignError(error, QStringLiteral("Could not initialize Windows shortcuts."));
+        assignError(error, QStringLiteral("Couldn't initialize Windows shortcuts."));
         return false;
     }
     IShellLinkW *link = nullptr;
@@ -204,7 +205,7 @@ bool createLoginShortcut(const QString &path, const QString &executable, QString
     const bool saved = SUCCEEDED(result) && QFile::rename(pending, path);
     if (!saved) {
         QFile::remove(pending);
-        assignError(error, QStringLiteral("Could not create the Windows login shortcut: %1").arg(win32Error(static_cast<DWORD>(result))));
+        assignError(error, QStringLiteral("Couldn't create the Windows login shortcut: %1").arg(win32Error(static_cast<DWORD>(result))));
     }
     return saved;
 }
@@ -242,7 +243,7 @@ bool installedLogin(AppInstaller::Engine::Environment environment, QJsonObject r
             const QString config = WheelPaths::dirs().config;
             backup = QDir(config).filePath(QStringLiteral("startup-shortcut.backup-%1.lnk").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
             if (config.isEmpty() || !ArcadeLink::ensurePrivateDir(config) || !QFile::copy(path, backup) || !QFile::remove(path)) {
-                assignError(error, QStringLiteral("Could not back up and remove the login shortcut."));
+                assignError(error, QStringLiteral("Couldn't back up and remove the login shortcut."));
                 return false;
             }
         }
@@ -256,6 +257,8 @@ bool installedLogin(AppInstaller::Engine::Environment environment, QJsonObject r
         if (enabled && !existed) QFile::remove(path);
         return false;
     }
+    // Only needed to undo a failed change.
+    if (!backup.isEmpty()) QFile::remove(backup);
     // Remove the historical Run entry so the app starts exactly once.
     HKEY key = nullptr;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKey, 0, KEY_SET_VALUE, &key) == ERROR_SUCCESS) {
@@ -490,9 +493,27 @@ struct ExistingWindowSearch {
     HWND window = nullptr;
 };
 
+// A window a person would call the app's window: on screen, with a title, and not a dialog's owner-drawn helper,
+// a tool window, a suspended Store window (cloaked) or the desktop and taskbar, which File Explorer owns.
+bool isAppWindow(HWND window)
+{
+    if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER) || GetWindowTextLengthW(window) == 0)
+        return false;
+    if (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)
+        return false;
+    DWORD cloaked = 0;
+    // A window on another virtual desktop is cloaked by the shell; showing it switches there.
+    if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) &&
+        (cloaked & ~static_cast<DWORD>(DWM_CLOAKED_SHELL)))
+        return false;
+    wchar_t name[64]{};
+    GetClassNameW(window, name, 64);
+    return std::wcscmp(name, L"Progman") != 0 && std::wcscmp(name, L"WorkerW") != 0;
+}
+
 BOOL CALLBACK findExistingWindow(HWND window, LPARAM parameter)
 {
-    if (!IsWindowVisible(window))
+    if (!isAppWindow(window))
         return TRUE;
 
     auto *search = reinterpret_cast<ExistingWindowSearch *>(parameter);
@@ -528,6 +549,12 @@ bool raiseWindow(HWND window)
         ShowWindow(window, SW_RESTORE);
     else
         ShowWindow(window, SW_SHOW);
+    // Windows lets only the process with the last input change the foreground window, and the wheel never takes
+    // focus. An empty mouse event, which moves and clicks nothing, counts as that input.
+    INPUT input{};
+    input.type = INPUT_MOUSE;
+    input.mi.dwExtraInfo = kOwnInjectedExtraInfo;
+    SendInput(1, &input, sizeof(input));
     BringWindowToTop(window);
     SetForegroundWindow(window);
     return true;
@@ -904,7 +931,7 @@ QString WindowsBackend::name() const
 QJsonObject WindowsBackend::shortcutRegistration() const
 {
     if (m_hookThreadId != 0) return {{"applied", true}, {"via", "native"}};
-    return {{"applied", false}, {"via", "native"}, {"hint", "Could not register the global keyboard trigger. Choose another shortcut."}};
+    return {{"applied", false}, {"via", "native"}, {"hint", "Couldn't register the global keyboard trigger. Choose another shortcut."}};
 }
 
 QString WindowsBackend::shortcutValidationError(const QString &shortcut) const
@@ -931,6 +958,7 @@ void WindowsBackend::configureTrigger(const QJsonObject &trigger)
         return;
     }
 
+    m_swallowEscape = false;
     m_triggerVirtualKey = parsed.key;
     m_requiredModifiers = parsed.modifiers;
     s_hookOwner = this;
@@ -962,7 +990,7 @@ void WindowsBackend::configureTrigger(const QJsonObject &trigger)
     if (start.error != ERROR_SUCCESS) {
         m_hookThread.join();
         s_hookOwner = nullptr;
-        emit triggerStatusChanged(QStringLiteral("Could not register the global keyboard trigger: %1")
+        emit triggerStatusChanged(QStringLiteral("Couldn't register the global keyboard trigger: %1")
                                       .arg(win32Error(start.error)));
         return;
     }
@@ -1004,7 +1032,7 @@ bool WindowsBackend::prepareOverlay(QQuickWindow *window, QString *error)
             SetLastError(ERROR_SUCCESS);
             const LONG_PTR previousStyle = SetWindowLongPtrW(handle, GWL_EXSTYLE, newStyle);
             if (!previousStyle && GetLastError() != ERROR_SUCCESS) {
-                assignError(error, QStringLiteral("Could not set overlay window styles: %1").arg(win32Error()));
+                assignError(error, QStringLiteral("Couldn't set overlay window styles: %1").arg(win32Error()));
                 return false;
             }
         }
@@ -1013,7 +1041,7 @@ bool WindowsBackend::prepareOverlay(QQuickWindow *window, QString *error)
     }
     if (!SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0,
                       SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
-        assignError(error, QStringLiteral("Could not keep the overlay above desktop windows: %1")
+        assignError(error, QStringLiteral("Couldn't keep the overlay above desktop windows: %1")
                                .arg(win32Error()));
         return false;
     }
@@ -1135,7 +1163,7 @@ bool WindowsBackend::launchApplication(const QString &id, bool focusExisting, QS
                                            reinterpret_cast<LPCWSTR>(nativeShortcut.utf16()),
                                            nullptr, nullptr, SW_SHOWNORMAL);
     if (reinterpret_cast<INT_PTR>(result) <= 32) {
-        assignError(error, QStringLiteral("Could not launch %1 (Windows shell error %2).")
+        assignError(error, QStringLiteral("Couldn't launch %1 (Windows shell error %2).")
                                .arg(QFileInfo(shortcutPath).completeBaseName())
                                .arg(reinterpret_cast<INT_PTR>(result)));
         return false;
@@ -1199,7 +1227,7 @@ bool WindowsBackend::performSystemAction(const QString &id, QString *error)
     }
 
     if (!succeeded) {
-        assignError(error, QStringLiteral("Windows could not perform '%1': %2").arg(id, win32Error()));
+        assignError(error, QStringLiteral("Windows couldn't perform '%1': %2").arg(id, win32Error()));
         return false;
     }
     if (error)
@@ -1226,7 +1254,7 @@ bool WindowsBackend::setStartOnLogin(bool enabled, QString *error)
         const QString executable = QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath();
         const QString temporary = QFileInfo(QDir::tempPath()).canonicalFilePath();
         if (executable.isEmpty() || !QFileInfo(executable).isExecutable()) {
-            assignError(error, QStringLiteral("The Arcade Wheel executable could not be located."));
+            assignError(error, QStringLiteral("The Arcade Wheel executable couldn't be located."));
             return false;
         }
         if (!temporary.isEmpty() && (executable.compare(temporary, Qt::CaseInsensitive) == 0 ||
@@ -1240,7 +1268,7 @@ bool WindowsBackend::setStartOnLogin(bool enabled, QString *error)
                                                REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, nullptr,
                                                &key, nullptr);
     if (openResult != ERROR_SUCCESS) {
-        assignError(error, QStringLiteral("Could not open the Windows login settings: %1")
+        assignError(error, QStringLiteral("Couldn't open the Windows login settings: %1")
                                .arg(win32Error(static_cast<DWORD>(openResult))));
         return false;
     }
@@ -1258,7 +1286,7 @@ bool WindowsBackend::setStartOnLogin(bool enabled, QString *error)
     }
     RegCloseKey(key);
     if (result != ERROR_SUCCESS) {
-        assignError(error, QStringLiteral("Could not update Windows start-on-login: %1")
+        assignError(error, QStringLiteral("Couldn't update Windows start-on-login: %1")
                                .arg(win32Error(static_cast<DWORD>(result))));
         return false;
     }
@@ -1333,7 +1361,14 @@ LRESULT CALLBACK WindowsBackend::keyboardHookProc(int code, WPARAM message, LPAR
                 owner->m_overlayOpen.load(std::memory_order_acquire)) {
                 owner->m_triggerDown.store(false, std::memory_order_release);
                 owner->m_overlayOpen.store(false, std::memory_order_release);
+                owner->m_swallowEscape = true;
                 emit owner->triggerCancelled();
+                return 1;
+            }
+            // The rest of that key press is the wheel's too, not the app's underneath.
+            if (keyEvent->vkCode == VK_ESCAPE && owner->m_swallowEscape) {
+                if (keyUp)
+                    owner->m_swallowEscape = false;
                 return 1;
             }
             if (keyDown && matchesConfiguredKey(owner->m_triggerVirtualKey, keyEvent->vkCode) &&

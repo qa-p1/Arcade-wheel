@@ -36,7 +36,8 @@ public:
                        const QString &portalService,
                        const QString &predictedPath,
                        QObject *parent,
-                       Completion completion);
+                       Completion completion,
+                       int timeoutMs = 30000);
     ~LinuxPortalRequest() override;
 
     void setRequestPath(const QString &path);

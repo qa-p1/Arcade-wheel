@@ -36,6 +36,17 @@ private slots:
         QFETCH(bool, resident);
         QCOMPARE(ResidentStart::keepsResident(arguments), resident);
     }
+    void needsNoScreen()
+    {
+        for (const char *command : {"--version", "-V", "--help", "-h", "--arcade-manifest", "--menu", "--settings-export", "--repair", "--integration-status"})
+            QVERIFY2(ResidentStart::needsNoScreen({QString::fromLatin1(command)}), command);
+        QVERIFY(ResidentStart::needsNoScreen({"--install", "--no-launch", "--silent"}));
+        QVERIFY(ResidentStart::needsNoScreen({"--uninstall", "--silent"}));
+        // These ask in a window, or are the desktop's own.
+        for (const char *command : {"--install", "--uninstall", "--settings", "--background", "--show", "--settings-import", "--smoke-test"})
+            QVERIFY2(!ResidentStart::needsNoScreen({QString::fromLatin1(command)}), command);
+        QVERIFY(!ResidentStart::needsNoScreen({}));
+    }
 };
 
 QTEST_APPLESS_MAIN(ResidentStartTest)

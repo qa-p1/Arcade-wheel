@@ -187,7 +187,12 @@ Choice ask(const Engine::Detection &d, const QString &version, bool managed, con
     Choice choice;
     choice.options.startAtLogin = loginEnabled(d.receipt);
     const auto kind = AppInstaller::promptKind(d, version);
+#ifdef Q_OS_MACOS
+    // Neither option applies there: Settings turns on start at login, and a disk image isn't deleted.
+    const bool optionsShown = false;
+#else
     const bool optionsShown = kind == u"notInstalled" || kind == u"older";
+#endif
     // The kit prompt (qml/install/InstallPrompt.qml), built only while it asks.
     // Where the QML module is absent (the unit tests), the Qt Widgets prompt below.
     {
@@ -331,7 +336,7 @@ bool AppInstaller::dismiss(const QString &path, const QString &directory, QStrin
     if (list.size() >= 128) list.removeAt(0);
     list.append(id);
     if (!ensurePrivateDir(directory)) {
-        if (error) *error = QStringLiteral("Could not create the settings directory.");
+        if (error) *error = QStringLiteral("Couldn't create the settings directory.");
         return false;
     }
     QSaveFile file(QDir(directory).filePath("install-dismissed.json"));
@@ -398,13 +403,13 @@ bool AppInstaller::installCopy(const Engine &engine, const Engine::Runtime &runt
     QTemporaryDir icons;
     const QImage image(QStringLiteral(":/assets/arcade-wheel.png"));
     if (!icons.isValid() || image.isNull()) {
-        *error = QStringLiteral("Could not prepare Wheel's launcher icons.");
+        *error = QStringLiteral("Couldn't prepare Wheel's launcher icons.");
         return false;
     }
     for (const int pixels : {16, 32, 48, 64, 128, 256, 512}) {
         const QString path = icons.filePath(QString::number(pixels) + QStringLiteral(".png"));
         if (!image.scaled(pixels, pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation).save(path)) {
-            *error = QStringLiteral("Could not prepare Wheel's launcher icon.");
+            *error = QStringLiteral("Couldn't prepare Wheel's launcher icon.");
             return false;
         }
         opts.icons.append({path, pixels});
@@ -434,12 +439,12 @@ bool AppInstaller::installCopy(const Engine &engine, const Engine::Runtime &runt
                     return false;
                 }
                 if (!QDir(previous).removeRecursively()) {
-                    *error = QStringLiteral("Could not replace the previous bundle.");
+                    *error = QStringLiteral("Couldn't replace the previous bundle.");
                     return false;
                 }
             }
             if (!QDir().mkpath(QFileInfo(previous).absolutePath()) || !QDir().rename(target, previous)) {
-                *error = QStringLiteral("Could not preserve the installed bundle.");
+                *error = QStringLiteral("Couldn't preserve the installed bundle.");
                 return false;
             }
         }
@@ -491,7 +496,7 @@ bool AppInstaller::setStartOnLogin(const Engine &engine, bool enabled, QString *
     if (!enabled) {
         const QString autostart = integration.value("autostart").toString();
         if (!autostart.isEmpty() && QFileInfo::exists(autostart) && !QFile::remove(autostart)) {
-            *error = QStringLiteral("Could not remove Wheel's login entry.");
+            *error = QStringLiteral("Couldn't remove Wheel's login entry.");
             return false;
         }
         integration.insert("autostart", QJsonValue::Null);
@@ -694,7 +699,7 @@ int AppInstaller::command(const QStringList &arguments, const QString &version)
         if (removeData)
             for (const auto &path : opts.dataFolders)
                 if (!path.isEmpty() && !QDir(path).removeRecursively()) {
-                    error = QStringLiteral("Could not remove Wheel data.");
+                    error = QStringLiteral("Couldn't remove Wheel data.");
                     return false;
                 }
         return true;
@@ -707,7 +712,7 @@ int AppInstaller::command(const QStringList &arguments, const QString &version)
         const QString cli = detection.receipt.value("integration").toObject().value("cli").toString();
         const QFileInfo link(cli);
         if (!cli.isEmpty() && link.isSymLink() && link.symLinkTarget() == launchPath(detection.receipt) && !QFile::remove(cli)) {
-            error = QStringLiteral("Could not remove Wheel's CLI symlink.");
+            error = QStringLiteral("Couldn't remove Wheel's CLI symlink.");
             return false;
         }
 #endif

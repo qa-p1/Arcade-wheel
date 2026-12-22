@@ -33,7 +33,7 @@ private slots:
         backend.configureTrigger(QJsonObject{{QStringLiteral("shortcut"), QStringLiteral("F8")}});
         QVERIFY(!status.isEmpty());
         const QString message = status.last().first().toString();
-        if (message.startsWith(QStringLiteral("Could not register")))
+        if (message.startsWith(QStringLiteral("Couldn't register")))
             QSKIP("This session cannot install a low-level keyboard hook");
         QVERIFY2(message.startsWith(QStringLiteral("Ready")), qPrintable(message));
     }
@@ -50,7 +50,7 @@ private slots:
             QCOMPARE(status.size(), 4);
             QVERIFY(!status.at(2).first().toString().startsWith(QStringLiteral("Ready")));
             const QString last = status.last().first().toString();
-            if (last.startsWith(QStringLiteral("Could not register")))
+            if (last.startsWith(QStringLiteral("Couldn't register")))
                 QSKIP("This session cannot install a low-level keyboard hook");
             QVERIFY2(last.startsWith(QStringLiteral("Ready")), qPrintable(last));
         }

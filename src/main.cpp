@@ -154,7 +154,24 @@ int main(int argc, char **argv)
     // The kit draws every control itself on Qt Quick Templates; Basic is the
     // lightest fallback for anything it does not cover.
     QQuickStyle::setStyle(QStringLiteral("Basic"));
+#ifdef Q_OS_LINUX
+    // Without a screen Qt aborts the process, so even --version crashed over SSH.
+    const auto unset = [](const char *name) { return qEnvironmentVariableIsEmpty(name); };
+    const bool noScreen = unset("DISPLAY") && unset("WAYLAND_DISPLAY") && unset("WAYLAND_SOCKET") &&
+                          unset("QT_QPA_PLATFORM") && qgetenv("XDG_SESSION_TYPE") != "wayland" &&
+                          !startArguments.contains(QStringLiteral("-platform"));
+    if (noScreen) {
+        if (!ResidentStart::needsNoScreen(startArguments)) {
+            QTextStream(stderr) << "arcade-wheel: no screen found. Run this from your desktop session.\n";
+            return 1;
+        }
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+#endif
     QApplication app(argc, argv);
+#ifdef Q_OS_LINUX
+    if (noScreen) qunsetenv("QT_QPA_PLATFORM"); // not for the Wheel an install starts
+#endif
     WheelPaths::applyApplicationIdentity();
     QCoreApplication::setApplicationVersion(QStringLiteral(ARCADE_VERSION));
     app.setQuitOnLastWindowClosed(false);
@@ -390,7 +407,7 @@ int main(int argc, char **argv)
     server.setSocketOptions(QLocalServer::UserAccessOption);
     QLocalServer::removeServer(serverName); // a dead process may leave its socket behind
     if (!server.listen(serverName)) {
-        QTextStream(stderr) << "Arcade Wheel could not open its command socket: " << server.errorString() << '\n';
+        QTextStream(stderr) << "Arcade Wheel couldn't open its command socket: " << server.errorString() << '\n';
         return 1;
     }
     // Started at login or by Tools, stderr often goes to /dev/null: keep
@@ -618,7 +635,7 @@ int main(int argc, char **argv)
         successor.setArguments({QStringLiteral("--restarting")});
         ArcadeLink::detachFromImage(successor);
         if (!successor.startDetached()) {
-            const QString message = QStringLiteral("Arcade Wheel could not start a new instance, so it kept running.");
+            const QString message = QStringLiteral("Arcade Wheel couldn't start a new instance, so it kept running.");
             if (tray.isVisible()) tray.showMessage(QStringLiteral("Arcade Wheel"), message, QSystemTrayIcon::Warning, 3000);
             QTextStream(stderr) << message << '\n';
             return;
